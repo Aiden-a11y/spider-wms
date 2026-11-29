@@ -18,6 +18,7 @@ export interface InventoryItem {
   expireDate?: string;
   uom?: string;
   customerCode?: string;
+  condition?: string;   // GOOD / DMG / RTRN etc.
 }
 
 type LocationLike = Record<string, unknown>;
@@ -51,6 +52,9 @@ export function locationLookupKeys(row: LocationLike): string[] {
     row.remark,
     row.barcode,
     row.locationBarcode,
+    row.inKey,
+    row.warehouseLocationCd,
+    row.warehouseCd,
   ];
 
   for (const raw of rawKeys) {
@@ -89,6 +93,14 @@ export function getLocationOccupancyInfo(
   return "";
 }
 
+export function classifyOccupancy(occupancyInfo: string): "shelf" | "picking" | "storage" | "other" {
+  const upper = occupancyInfo.toUpperCase();
+  if (upper.includes("SHELF")) return "shelf";
+  if (upper.includes("PICK")) return "picking";
+  if (upper.includes("STOR") || upper.includes("RESERVE") || upper.includes("PALLET")) return "storage";
+  return "other";
+}
+
 export interface LocationNode {
   zone: string;
   aisles: Record<string, AisleNode>;
@@ -119,6 +131,7 @@ export interface Warehouse {
   id: string;
   name: string;
   code?: string;
+  cd?: string;  // internal warehouse ID (e.g. "W2026032400000002")
 }
 
 export function buildLocationTree(items: InventoryItem[]): Record<string, LocationNode> {
@@ -176,6 +189,7 @@ export function normalizeInventory(raw: unknown): InventoryItem[] {
       expireDate: String(row.expireDate ?? row.expiryDate ?? ""),
       uom: String(row.uom ?? row.unit ?? ""),
       customerCode: String(row.customerCode ?? ""),
+      condition: String(row.itemCondition ?? row.condition ?? row.conditionCode ?? row.status ?? ""),
     };
   });
 }

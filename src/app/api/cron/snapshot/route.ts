@@ -98,6 +98,7 @@ export async function GET(req: NextRequest) {
 
   let totalInserted = 0;
   const errors: string[] = [];
+  const perWarehouse: Record<string, number> = {}; // debug: rows inserted per warehouse code
 
   // ── Warehouses ───────────────────────────────────────────────────────────────
   const whJson = await wmsGet("combo/warehouse", token);
@@ -218,7 +219,9 @@ export async function GET(req: NextRequest) {
               if (insertErr) {
                 errors.push(`${wh.id}/${cust.code}: ${insertErr.message}`);
               } else {
-                totalInserted += Math.min(500, rows.length - i);
+                const n = Math.min(500, rows.length - i);
+                totalInserted += n;
+                perWarehouse[wh.id] = (perWarehouse[wh.id] ?? 0) + n;
               }
             }
           }
@@ -231,12 +234,29 @@ export async function GET(req: NextRequest) {
     }
   }
 
+  // ── Purge records older than 1 month ──────────────────────────────────────────
+  // Calculate cutoff: first day of the month 1 month ago (LA timezone)
+  const nowLA = new Date(new Date().toLocaleString("en-US", { timeZone: "America/Los_Angeles" }));
+  const cutoffDate = new Date(nowLA.getFullYear(), nowLA.getMonth() - 1, 1);
+  const cutoffStr = cutoffDate.toLocaleDateString("en-CA"); // YYYY-MM-DD
+  let purgedRows = 0;
+  const { count, error: purgeErr } = await sb
+    .from("inventory_history")
+    .delete({ count: "exact" })
+    .lt("captured_date", cutoffStr);
+  if (!purgeErr) purgedRows = count ?? 0;
+
   return NextResponse.json({
     ok: true,
     date: today,
     captured_at: capturedAt,
     inserted: totalInserted,
     warehouses: warehouses.length,
+    warehouseIds: warehouses.map((w) => w.id), // debug
+    perWarehouse, // debug: rows inserted per warehouse code
+    supabaseHost: (() => { try { return new URL(supabaseUrl).host; } catch { return null; } })(), // debug
+    purged_before: cutoffStr,
+    purged_rows: purgedRows,
     supabase_key_type: usingServiceKey ? "service_role" : "anon",
     errors: errors.length > 0 ? errors : undefined,
   });

@@ -16,6 +16,15 @@ export type BillingLineItem = {
   note?: string;
 };
 
+export type WmsSourceData = {
+  receiving: Record<string, unknown>[];
+  b2b:       Record<string, unknown>[];
+  b2c:       Record<string, unknown>[];
+  returns:   Record<string, unknown>[];
+  b2bWarnings?: string[];
+  b2cStatusBreakdown?: Record<string, number>; // status → count, for diagnostics
+};
+
 export type BillingInvoice = {
   id: string;
   customer: string;
@@ -30,6 +39,17 @@ export type BillingInvoice = {
   createdAt: string;
   updatedAt: string;
   groupId?: string;        // shared ID for combined invoices created together
+  orderEdits?: Record<string, Record<string, number>>; // per-order qty overrides (inbound carton, B2B picks, etc.)
+  omSettings?: {           // OM Subsidy panel inputs — persisted per invoice/group
+    wages:       string;
+    allocPct:    string;
+    wcGrossRate: string;
+    wcDiscount:  string;
+    glRate:      string;
+    dental:      string;
+    medical:     string;
+  };
+  wmsSource?: WmsSourceData; // persisted WMS raw order data — restored on reopen
 };
 
 // ─── Calculation ──────────────────────────────────────────────────────────────

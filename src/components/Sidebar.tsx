@@ -30,6 +30,15 @@ import {
   FileText,
   AlertTriangle,
   SlidersHorizontal,
+  BookOpen,
+  ShoppingCart,
+  ArrowDownToLine,
+  ClipboardCheck,
+  CalendarDays,
+  Activity,
+  BarChart2,
+  TrendingUp,
+  MessageSquare,
 } from "lucide-react";
 
 type NavChild = { href: string; label: string; icon: React.ElementType };
@@ -45,12 +54,24 @@ const nav: NavItem[] = [
   { href: "/dashboard", label: "Dashboard", icon: LayoutDashboard, children: undefined },
   {
     href: undefined,
+    label: "Task Manager",
+    icon: MessageSquare,
+    children: [
+      { href: "/tasks", label: "업무 목록", icon: MessageSquare },
+      { href: "/tasks/board", label: "보드 / 달력", icon: CalendarDays },
+    ],
+  },
+  {
+    href: undefined,
     label: "Inventory",
     icon: Boxes,
     children: [
       { href: "/inventory", label: "Inventory Inquiry", icon: Search },
+      { href: "/inventory/replenishment", label: "Replenishment", icon: ArrowDownToLine },
       { href: "/history", label: "History", icon: History },
+      { href: "/inventory/activity", label: "Stock Activity", icon: Activity },
       { href: "/inventory/conflicts", label: "Location Conflicts", icon: AlertTriangle },
+      { href: "/inventory/cycle-count", label: "Cycle Count", icon: ClipboardList },
     ],
   },
   { href: "/products", label: "Products", icon: Package, children: undefined },
@@ -64,6 +85,12 @@ const nav: NavItem[] = [
       { href: "/shipping/b2s", label: "B2S Shipping", icon: Store },
       { href: "/shipping/b2e", label: "B2E Shipping", icon: Globe },
       { href: "/packing", label: "Packing", icon: PackageCheck },
+      { href: "/shipping/scan-gaylord", label: "Scan to Gaylord", icon: ScanLine },
+      { href: "/clusters", label: "Cluster Pick", icon: ShoppingCart },
+      { href: "/clusters/history", label: "Cluster History", icon: History },
+      { href: "/clusters/performance", label: "Pick Performance", icon: BarChart2 },
+      { href: "/clusters/analytics", label: "Pick Analytics", icon: TrendingUp },
+      { href: "/shipping/batch-test", label: "Batch Test", icon: Layers },
     ],
   },
   {
@@ -93,6 +120,7 @@ const nav: NavItem[] = [
     children: [
       { href: "/billing", label: "Invoices", icon: FileText },
       { href: "/billing/rates", label: "Rate Master", icon: SlidersHorizontal },
+      { href: "/billing/daily", label: "Daily Invoice", icon: CalendarDays },
     ],
   },
 ];
@@ -109,6 +137,7 @@ export default function Sidebar() {
     if (pathname === "/locations" || pathname.startsWith("/locations/")) s.add("Locations");
     if (pathname.startsWith("/shipping")) s.add("Shipping");
     if (pathname.startsWith("/packing")) s.add("Shipping");
+    if (pathname === "/clusters" || pathname.startsWith("/clusters/")) s.add("Shipping");
     if (pathname === "/billing" || pathname.startsWith("/billing/")) s.add("Billing");
     return s;
   });
@@ -199,6 +228,26 @@ export default function Sidebar() {
           );
         })}
       </nav>
+
+      {/* SOP + Manual links */}
+      <div className="px-3 pb-2 space-y-0.5">
+        <Link
+          href="/sop"
+          className="flex items-center gap-3 px-3 py-2 w-full text-slate-400 hover:text-white hover:bg-slate-800 rounded-lg text-sm transition-colors"
+        >
+          <ClipboardCheck className="w-4 h-4 flex-shrink-0" />
+          SOP
+        </Link>
+        <a
+          href="/manual.html"
+          target="_blank"
+          rel="noopener noreferrer"
+          className="flex items-center gap-3 px-3 py-2 w-full text-slate-400 hover:text-white hover:bg-slate-800 rounded-lg text-sm transition-colors"
+        >
+          <BookOpen className="w-4 h-4 flex-shrink-0" />
+          User Manual
+        </a>
+      </div>
 
       {/* User */}
       <div className="px-3 py-4 border-t border-slate-800">

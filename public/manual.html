@@ -1,0 +1,1076 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Spider WMS Dashboard — User Manual</title>
+<style>
+:root {
+  --sidebar-w: 260px;
+  --accent: #3b82f6;
+  --accent-dark: #1d4ed8;
+  --green: #22c55e;
+  --amber: #f59e0b;
+  --red: #ef4444;
+  --purple: #a855f7;
+  --teal: #14b8a6;
+  --slate-50: #f8fafc;
+  --slate-100: #f1f5f9;
+  --slate-200: #e2e8f0;
+  --slate-300: #cbd5e1;
+  --slate-400: #94a3b8;
+  --slate-500: #64748b;
+  --slate-600: #475569;
+  --slate-700: #334155;
+  --slate-800: #1e293b;
+  --slate-900: #0f172a;
+}
+*{box-sizing:border-box;margin:0;padding:0}
+body{font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;background:#f8fafc;color:#334155;display:flex;min-height:100vh}
+
+/* ── Sidebar ── */
+#toc{width:var(--sidebar-w);flex-shrink:0;background:#0f172a;height:100vh;position:sticky;top:0;overflow-y:auto;display:flex;flex-direction:column}
+#toc-logo{padding:20px 20px 16px;border-bottom:1px solid #1e293b}
+#toc-logo .brand{color:#fff;font-size:13px;font-weight:700;margin-top:8px}
+#toc-logo .sub{color:#64748b;font-size:11px;margin-top:2px}
+#toc nav{flex:1;padding:12px 8px;overflow-y:auto}
+#toc nav a{display:flex;align-items:center;gap:8px;padding:6px 12px;border-radius:8px;text-decoration:none;font-size:12px;font-weight:500;color:#94a3b8;transition:all .15s;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#toc nav a:hover{background:#1e293b;color:#fff}
+#toc nav a.active{background:#3b82f6;color:#fff}
+#toc nav .section-label{font-size:10px;font-weight:700;letter-spacing:.08em;color:#475569;text-transform:uppercase;padding:8px 12px 4px;margin-top:8px}
+#toc nav .sub-link{padding:5px 12px 5px 28px;font-size:11.5px}
+
+/* ── Main ── */
+main{flex:1;max-width:1200px;padding:48px 60px;overflow-x:hidden}
+section{margin-bottom:72px;scroll-margin-top:32px}
+h1{font-size:32px;font-weight:800;color:#0f172a;margin-bottom:8px}
+h2{font-size:22px;font-weight:700;color:#1e293b;margin-bottom:16px;padding-bottom:10px;border-bottom:2px solid #e2e8f0}
+h3{font-size:16px;font-weight:700;color:#1e293b;margin:28px 0 12px}
+h4{font-size:14px;font-weight:600;color:#475569;margin:20px 0 8px;text-transform:uppercase;letter-spacing:.05em}
+p{font-size:14px;line-height:1.75;color:#475569;margin-bottom:12px}
+.lead{font-size:16px;color:#64748b;line-height:1.8;margin-bottom:32px}
+ul,ol{padding-left:20px;margin-bottom:12px}
+li{font-size:14px;line-height:1.8;color:#475569}
+strong{color:#1e293b}
+code{background:#f1f5f9;border:1px solid #e2e8f0;border-radius:4px;padding:1px 6px;font-size:12px;font-family:'SF Mono',monospace;color:#e11d48}
+
+/* ── Callouts ── */
+.note{background:#eff6ff;border-left:4px solid #3b82f6;border-radius:0 8px 8px 0;padding:14px 18px;margin:16px 0;font-size:13.5px;color:#1e40af}
+.warn{background:#fffbeb;border-left:4px solid #f59e0b;border-radius:0 8px 8px 0;padding:14px 18px;margin:16px 0;font-size:13.5px;color:#92400e}
+.tip{background:#f0fdf4;border-left:4px solid #22c55e;border-radius:0 8px 8px 0;padding:14px 18px;margin:16px 0;font-size:13.5px;color:#166534}
+
+/* ── Tables ── */
+table{width:100%;border-collapse:collapse;margin:16px 0;font-size:13px}
+th{background:#f1f5f9;padding:10px 14px;text-align:left;font-weight:600;color:#475569;border-bottom:2px solid #e2e8f0}
+td{padding:9px 14px;border-bottom:1px solid #f1f5f9;color:#475569;vertical-align:top}
+tr:hover td{background:#fafbfc}
+
+/* ── Badges ── */
+.badge{display:inline-flex;align-items:center;gap:4px;padding:3px 10px;border-radius:99px;font-size:11.5px;font-weight:600;border:1px solid}
+.badge-blue{background:#eff6ff;color:#1d4ed8;border-color:#bfdbfe}
+.badge-green{background:#f0fdf4;color:#15803d;border-color:#bbf7d0}
+.badge-amber{background:#fffbeb;color:#b45309;border-color:#fde68a}
+.badge-red{background:#fef2f2;color:#b91c1c;border-color:#fecaca}
+.badge-purple{background:#faf5ff;color:#7e22ce;border-color:#e9d5ff}
+.badge-slate{background:#f8fafc;color:#475569;border-color:#e2e8f0}
+.badge-cyan{background:#ecfeff;color:#0e7490;border-color:#a5f3fc}
+.badge-teal{background:#f0fdfa;color:#0f766e;border-color:#99f6e4}
+
+/* ── Step list ── */
+.steps{counter-reset:step;list-style:none;padding:0;margin:16px 0}
+.steps li{counter-increment:step;display:flex;align-items:flex-start;gap:14px;margin-bottom:14px;font-size:14px;color:#475569}
+.steps li::before{content:counter(step);flex-shrink:0;width:26px;height:26px;background:#3b82f6;color:#fff;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:11px;font-weight:800;margin-top:1px}
+
+/* ── UI Mockup ── */
+.mockup{background:#fff;border:1px solid #e2e8f0;border-radius:16px;overflow:hidden;margin:24px 0;box-shadow:0 4px 24px rgba(0,0,0,.07)}
+.mockup-bar{background:#1e293b;padding:10px 16px;display:flex;align-items:center;gap:8px}
+.mockup-bar .dot{width:10px;height:10px;border-radius:50%}
+.mockup-bar .url{flex:1;background:#334155;border-radius:6px;padding:4px 12px;font-size:11px;color:#94a3b8;margin:0 12px}
+.mockup-body{display:flex;min-height:300px}
+.mockup-sidebar{width:200px;flex-shrink:0;background:#0f172a;padding:16px 8px}
+.mockup-sidebar .ms-logo{padding:8px 12px;border-bottom:1px solid #1e293b;margin-bottom:8px}
+.mockup-sidebar .ms-logo .ms-brand{background:#1e3a8a;border-radius:4px;width:60px;height:8px;margin-bottom:4px}
+.mockup-sidebar .ms-logo .ms-sub{background:#334155;border-radius:4px;width:90px;height:6px}
+.ms-item{display:flex;align-items:center;gap:8px;padding:6px 10px;border-radius:8px;margin-bottom:2px;cursor:default}
+.ms-item.active{background:#3b82f6}
+.ms-item .ms-icon{width:14px;height:14px;border-radius:3px;flex-shrink:0}
+.ms-item .ms-label{height:7px;border-radius:3px;background:#94a3b8;flex:1}
+.ms-item.active .ms-label{background:#bfdbfe}
+.ms-sub-item{display:flex;align-items:center;gap:8px;padding:5px 10px 5px 24px;border-radius:8px;margin-bottom:1px}
+.ms-sub-item .ms-label{height:6px;border-radius:3px;background:#475569}
+.ms-sub-item.active .ms-label{background:#93c5fd}
+.mockup-content{flex:1;padding:24px;background:#f8fafc;overflow:hidden}
+
+/* ── KPI grid mockup ── */
+.kpi-grid{display:grid;gap:12px;margin-bottom:16px}
+.kpi-grid.cols-3{grid-template-columns:repeat(3,1fr)}
+.kpi-grid.cols-2{grid-template-columns:repeat(2,1fr)}
+.kpi-card{background:#fff;border-radius:12px;padding:16px;border:1px solid #e2e8f0;position:relative;overflow:hidden}
+.kpi-card .kpi-bar{position:absolute;top:0;left:0;right:0;height:4px;border-radius:2px 2px 0 0}
+.kpi-card .kpi-label{font-size:10px;color:#94a3b8;font-weight:700;text-transform:uppercase;letter-spacing:.06em;margin-bottom:6px}
+.kpi-card .kpi-num{font-size:28px;font-weight:800;color:#1e293b;line-height:1}
+.kpi-card .kpi-sub{font-size:11px;color:#94a3b8;margin-top:4px}
+
+/* ── Data table mockup ── */
+.dt-wrap{background:#fff;border-radius:12px;border:1px solid #e2e8f0;overflow:hidden}
+.dt-header{padding:12px 16px;border-bottom:1px solid #f1f5f9;display:flex;align-items:center;gap:10px}
+.dt-search{flex:1;height:32px;background:#f8fafc;border:1px solid #e2e8f0;border-radius:8px}
+.dt-btn{height:32px;padding:0 14px;border-radius:8px;font-size:12px;font-weight:600;border:1px solid #e2e8f0;background:#fff;color:#475569;cursor:default}
+.dt-btn.primary{background:#3b82f6;color:#fff;border-color:#3b82f6}
+.dt-row{display:flex;align-items:center;gap:0;border-bottom:1px solid #f8fafc;padding:10px 16px}
+.dt-row.head{background:#f8fafc;border-bottom:1px solid #e2e8f0}
+.dt-cell{font-size:12px;color:#475569;padding-right:16px}
+.dt-cell.head{font-size:11px;font-weight:600;color:#94a3b8;text-transform:uppercase;letter-spacing:.05em}
+.dt-cell.code{color:#3b82f6;font-weight:600;font-family:monospace}
+
+/* ── Section hero ── */
+.section-hero{background:linear-gradient(135deg,#1e293b 0%,#0f172a 100%);border-radius:16px;padding:32px 36px;margin-bottom:32px;color:#fff}
+.section-hero .hero-icon{width:48px;height:48px;border-radius:12px;display:flex;align-items:center;justify-content:center;font-size:22px;margin-bottom:16px}
+.section-hero h2{color:#fff;border:none;padding:0;margin-bottom:8px;font-size:24px}
+.section-hero p{color:#94a3b8;margin:0;font-size:15px}
+
+/* ── Feature grid ── */
+.feature-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:16px;margin:20px 0}
+.feature-card{background:#fff;border:1px solid #e2e8f0;border-radius:12px;padding:20px}
+.feature-card .fc-icon{font-size:24px;margin-bottom:10px}
+.feature-card .fc-title{font-size:13px;font-weight:700;color:#1e293b;margin-bottom:6px}
+.feature-card .fc-desc{font-size:12px;color:#64748b;line-height:1.6}
+
+/* ── Cover ── */
+#cover{min-height:340px;background:linear-gradient(135deg,#0f172a 0%,#1e3a8a 50%,#1e293b 100%);border-radius:20px;padding:60px;margin-bottom:60px;color:#fff;display:flex;flex-direction:column;justify-content:center}
+#cover .version{background:rgba(255,255,255,.1);border:1px solid rgba(255,255,255,.2);border-radius:99px;padding:5px 16px;font-size:12px;font-weight:600;display:inline-block;margin-bottom:24px;width:fit-content}
+#cover h1{font-size:44px;font-weight:900;margin-bottom:16px;line-height:1.1}
+#cover p{font-size:17px;color:#94a3b8;max-width:600px;line-height:1.7}
+#cover .cover-meta{display:flex;gap:24px;margin-top:32px;flex-wrap:wrap}
+#cover .cover-meta span{font-size:13px;color:#64748b;display:flex;align-items:center;gap:6px}
+
+/* ── Scrollbar ── */
+#toc::-webkit-scrollbar{width:4px}
+#toc::-webkit-scrollbar-track{background:transparent}
+#toc::-webkit-scrollbar-thumb{background:#334155;border-radius:2px}
+</style>
+</head>
+<body>
+
+<!-- ═══════════════ SIDEBAR TOC ═══════════════ -->
+<div id="toc">
+  <div id="toc-logo">
+    <svg width="60" height="22" viewBox="0 0 60 22" fill="none"><rect width="60" height="22" rx="4" fill="#1e3a8a"/><text x="8" y="15" fill="#93c5fd" font-size="11" font-weight="800" font-family="system-ui">STL WMS</text></svg>
+    <div class="brand">User Manual</div>
+    <div class="sub">v2025 · English</div>
+  </div>
+  <nav id="toc-nav">
+    <a href="#overview" class="toc-link">📋 Overview</a>
+    <a href="#login" class="toc-link">🔐 Login</a>
+    <div class="section-label">Operations</div>
+    <a href="#dashboard" class="toc-link">📊 Dashboard</a>
+    <a href="#receiving" class="toc-link">📦 Receiving</a>
+    <a href="#receiving-orders" class="toc-link sub-link">Receiving Orders</a>
+    <a href="#receiving-process" class="toc-link sub-link">Receiving Process</a>
+    <a href="#stow" class="toc-link sub-link">Stow Process</a>
+    <a href="#shipping" class="toc-link">🚚 Shipping</a>
+    <a href="#packing" class="toc-link sub-link">Packing</a>
+    <a href="#returns" class="toc-link">↩️ Returns</a>
+    <div class="section-label">Inventory</div>
+    <a href="#inventory" class="toc-link">🔍 Inventory Inquiry</a>
+    <a href="#history" class="toc-link">🕒 History</a>
+    <a href="#conflicts" class="toc-link">⚠️ Location Conflicts</a>
+    <a href="#products" class="toc-link">🏷️ Products</a>
+    <div class="section-label">Locations</div>
+    <a href="#locations" class="toc-link">📍 Location Master</a>
+    <a href="#available" class="toc-link">✅ Available Locations</a>
+    <div class="section-label">Billing</div>
+    <a href="#billing" class="toc-link">🧾 Invoices</a>
+    <a href="#billing-editor" class="toc-link sub-link">Invoice Editor</a>
+    <a href="#wms-data" class="toc-link sub-link">WMS Data / Auto-Fill</a>
+    <a href="#storage-billing" class="toc-link sub-link">Storage Billing</a>
+    <a href="#om-subsidy" class="toc-link sub-link">OM Subsidy</a>
+    <a href="#summary-tab" class="toc-link sub-link">Summary Tab</a>
+    <a href="#rate-master" class="toc-link">⚙️ Rate Master</a>
+    <div class="section-label">Reference</div>
+    <a href="#status-codes" class="toc-link">🔖 Status Codes</a>
+    <a href="#tips" class="toc-link">💡 Tips &amp; Shortcuts</a>
+  </nav>
+</div>
+
+<!-- ═══════════════ MAIN CONTENT ═══════════════ -->
+<main>
+
+<!-- Cover -->
+<div id="cover">
+  <div class="version">Spider WMS Dashboard · User Manual 2025</div>
+  <h1>WMS Dashboard<br>User Guide &amp; SOP</h1>
+  <p>Complete reference for all modules: Receiving, Shipping, Inventory, Locations, Products, Returns, and Billing. Follow this guide to operate the warehouse management system efficiently.</p>
+  <div class="cover-meta">
+    <span>📦 Receiving &amp; Stow</span>
+    <span>🚚 Shipping (B2B/B2C/B2S/B2E)</span>
+    <span>📊 Inventory &amp; Snapshots</span>
+    <span>🧾 Billing &amp; Invoicing</span>
+  </div>
+</div>
+
+<!-- ── Overview ── -->
+<section id="overview">
+  <h2>📋 Overview</h2>
+  <p class="lead">Spider WMS Dashboard is a web-based Warehouse Management System for STL Logistics. It connects directly to the WMS API and Supabase database to give you real-time visibility into all warehouse operations.</p>
+  <div class="feature-grid">
+    <div class="feature-card"><div class="fc-icon">📊</div><div class="fc-title">Real-Time Dashboard</div><div class="fc-desc">Live KPIs for receiving, shipping, inventory, and locations. Auto-refreshes every 5 minutes.</div></div>
+    <div class="feature-card"><div class="fc-icon">📦</div><div class="fc-title">Receiving &amp; Stow</div><div class="fc-desc">Process inbound orders step by step with barcode scanning and stow tag workflow.</div></div>
+    <div class="feature-card"><div class="fc-icon">🚚</div><div class="fc-title">Shipping (4 Types)</div><div class="fc-desc">B2B, B2C, B2S, B2E shipping management with status tracking and packing checklist.</div></div>
+    <div class="feature-card"><div class="fc-icon">📍</div><div class="fc-title">Location Master</div><div class="fc-desc">View, search, and bulk-upload warehouse locations with zone/aisle/bay/level/position.</div></div>
+    <div class="feature-card"><div class="fc-icon">🕒</div><div class="fc-title">Inventory Snapshots</div><div class="fc-desc">Daily snapshots stored in Supabase. Browse inventory as of any past date.</div></div>
+    <div class="feature-card"><div class="fc-icon">🧾</div><div class="fc-title">Billing &amp; Invoicing</div><div class="fc-desc">Auto-calculate customer invoices from WMS data. Export to Excel. Manage rate masters.</div></div>
+  </div>
+  <h3>System Requirements</h3>
+  <ul>
+    <li>Modern browser: Chrome 100+, Edge 100+, Safari 16+</li>
+    <li>Screen resolution: 1280×768 minimum (1440×900 recommended)</li>
+    <li>Internet connection required (calls WMS API in real time)</li>
+    <li>Valid WMS user account with appropriate permissions</li>
+  </ul>
+</section>
+
+<!-- ── Login ── -->
+<section id="login">
+  <div class="section-hero">
+    <div class="hero-icon" style="background:rgba(59,130,246,.3)">🔐</div>
+    <h2>Login</h2>
+    <p>Authenticate with your WMS credentials. Your session is stored in browser memory and cleared on logout.</p>
+  </div>
+  <h3>How to Log In</h3>
+  <ol class="steps">
+    <li>Open the app URL in your browser. You will be redirected to <code>/login</code> automatically if not authenticated.</li>
+    <li>Enter your <strong>User ID</strong> and <strong>Password</strong> (same credentials as the WMS system).</li>
+    <li>Click <strong>Sign In</strong>. The system authenticates against the WMS API and stores your bearer token.</li>
+    <li>On success, you are redirected to the <strong>Dashboard</strong>.</li>
+  </ol>
+  <div class="mockup">
+    <div class="mockup-bar">
+      <div class="dot" style="background:#ff5f57"></div><div class="dot" style="background:#febc2e"></div><div class="dot" style="background:#28c840"></div>
+      <div class="url">wms.stl-logistics.com/login</div>
+    </div>
+    <div style="background:linear-gradient(135deg,#0f172a,#1e3a8a);min-height:280px;display:flex;align-items:center;justify-content:center;padding:40px">
+      <div style="background:#fff;border-radius:16px;padding:36px;width:320px;box-shadow:0 20px 60px rgba(0,0,0,.3)">
+        <div style="text-align:center;margin-bottom:24px">
+          <div style="background:#1e3a8a;border-radius:6px;width:56px;height:20px;margin:0 auto 12px"></div>
+          <div style="font-size:18px;font-weight:800;color:#0f172a">WMS Dashboard</div>
+          <div style="font-size:12px;color:#94a3b8;margin-top:4px">Sign in to continue</div>
+        </div>
+        <div style="margin-bottom:14px">
+          <div style="font-size:11px;font-weight:600;color:#64748b;margin-bottom:6px">USER ID</div>
+          <div style="height:36px;border:1.5px solid #e2e8f0;border-radius:8px;background:#f8fafc"></div>
+        </div>
+        <div style="margin-bottom:20px">
+          <div style="font-size:11px;font-weight:600;color:#64748b;margin-bottom:6px">PASSWORD</div>
+          <div style="height:36px;border:1.5px solid #e2e8f0;border-radius:8px;background:#f8fafc"></div>
+        </div>
+        <div style="background:#3b82f6;border-radius:8px;height:38px;display:flex;align-items:center;justify-content:center;font-size:13px;font-weight:700;color:#fff">Sign In</div>
+      </div>
+    </div>
+  </div>
+  <div class="note">Your session token is stored in memory only — closing or refreshing the browser tab will require you to log in again.</div>
+  <h3>Logout</h3>
+  <p>Click <strong>Logout</strong> at the bottom of the left sidebar. This clears your session and returns you to the login page.</p>
+</section>
+
+<!-- ── Dashboard ── -->
+<section id="dashboard">
+  <div class="section-hero">
+    <div class="hero-icon" style="background:rgba(99,102,241,.3)">📊</div>
+    <h2>Dashboard</h2>
+    <p>Real-time overview of all warehouse operations. Auto-refreshes every 5 minutes.</p>
+  </div>
+  <div class="mockup">
+    <div class="mockup-bar"><div class="dot" style="background:#ff5f57"></div><div class="dot" style="background:#febc2e"></div><div class="dot" style="background:#28c840"></div><div class="url">wms.stl-logistics.com/dashboard</div></div>
+    <div class="mockup-body">
+      <div class="mockup-sidebar">
+        <div class="ms-logo"><div class="ms-brand"></div><div class="ms-sub"></div></div>
+        <div class="ms-item active"><div class="ms-icon" style="background:#3b82f6"></div><div class="ms-label"></div></div>
+        <div class="ms-item"><div class="ms-icon" style="background:#64748b"></div><div class="ms-label"></div></div>
+        <div class="ms-item"><div class="ms-icon" style="background:#64748b"></div><div class="ms-label"></div></div>
+        <div class="ms-item"><div class="ms-icon" style="background:#64748b"></div><div class="ms-label"></div></div>
+      </div>
+      <div class="mockup-content">
+        <div style="font-size:14px;font-weight:700;color:#1e293b;margin-bottom:14px">Dashboard</div>
+        <div class="kpi-grid cols-3" style="margin-bottom:10px">
+          <div class="kpi-card"><div class="kpi-bar" style="background:#22c55e"></div><div class="kpi-label">Pending Receiving</div><div class="kpi-num" style="color:#16a34a">12</div><div class="kpi-sub">Scheduled inbound</div></div>
+          <div class="kpi-card"><div class="kpi-bar" style="background:#f59e0b"></div><div class="kpi-label">Pending Shipments</div><div class="kpi-num" style="color:#d97706">8</div><div class="kpi-sub">Awaiting dispatch</div></div>
+          <div class="kpi-card"><div class="kpi-bar" style="background:#ef4444"></div><div class="kpi-label">Returns</div><div class="kpi-num" style="color:#dc2626">3</div><div class="kpi-sub">Needs review</div></div>
+        </div>
+        <div class="kpi-grid cols-3">
+          <div class="kpi-card" style="padding:12px"><div class="kpi-bar" style="background:#3b82f6"></div><div class="kpi-label">Total Locations</div><div class="kpi-num" style="font-size:20px;color:#1d4ed8">2,456</div></div>
+          <div class="kpi-card" style="padding:12px"><div class="kpi-bar" style="background:#a855f7"></div><div class="kpi-label">Total SKUs</div><div class="kpi-num" style="font-size:20px;color:#7e22ce">348</div></div>
+          <div class="kpi-card" style="padding:12px"><div class="kpi-bar" style="background:#6366f1"></div><div class="kpi-label">Total Inventory</div><div class="kpi-num" style="font-size:20px;color:#4338ca">18,920</div></div>
+        </div>
+      </div>
+    </div>
+  </div>
+  <h3>KPI Cards</h3>
+  <table>
+    <thead><tr><th>Card</th><th>What It Shows</th><th>Clicks To</th></tr></thead>
+    <tbody>
+      <tr><td><strong>Pending Receiving</strong></td><td>Inbound orders with status AA or CA</td><td>/receiving</td></tr>
+      <tr><td><strong>Pending Shipments</strong></td><td>Outbound orders awaiting dispatch</td><td>/shipping</td></tr>
+      <tr><td><strong>Returns</strong></td><td>Pending return orders requiring review</td><td>/returns</td></tr>
+      <tr><td><strong>Total Locations</strong></td><td>All registered warehouse slots</td><td>/inventory</td></tr>
+      <tr><td><strong>Total SKUs</strong></td><td>Distinct product SKUs currently in stock</td><td>/products</td></tr>
+      <tr><td><strong>Total Inventory</strong></td><td>Sum of all unit quantities</td><td>/inventory</td></tr>
+    </tbody>
+  </table>
+  <h3>Auto-Refresh Timer</h3>
+  <p>A circular countdown ring (top right) shows time until the next auto-refresh (every 5 minutes). When below 30 seconds it turns red with a pulse. Click <strong>Refresh</strong> anytime to force an immediate reload.</p>
+  <h3>Location Breakdown Panel</h3>
+  <p>Toggle between <strong>By Type</strong> (animated donut chart) and <strong>By Zone</strong> (bar chart). Hover donut segments to see counts and percentages per location type.</p>
+  <h3>Receiving Pipeline</h3>
+  <p>Four status buckets shown as clickable cards. Click any card to filter the recent orders table to that status. Click again to clear.</p>
+  <ul>
+    <li><span class="badge badge-amber">AA · Pre-Alert</span> — order registered, shipment not yet arrived</li>
+    <li><span class="badge badge-blue">CA · Processing</span> — actively being received</li>
+    <li><span class="badge badge-green">DA · Complete</span> — receiving finished</li>
+    <li><span class="badge badge-red">EA · Hold</span> — receiving on hold, issue found</li>
+  </ul>
+  <h3>Quick Access Panel</h3>
+  <p>Six shortcut buttons link to: Receiving Orders, Outbound Orders, Inventory Inquiry, Location Master, Available Locations, and Returns — each showing a live count.</p>
+</section>
+
+<!-- ── Receiving parent ── -->
+<section id="receiving">
+  <div class="section-hero">
+    <div class="hero-icon" style="background:rgba(34,197,94,.3)">📦</div>
+    <h2>Receiving</h2>
+    <p>Manage inbound shipments from pre-alert through completion. Three sub-modules below.</p>
+  </div>
+</section>
+
+<section id="receiving-orders">
+  <h2>Receiving Orders</h2>
+  <p>Full list of all inbound receiving orders with search, filter, status change, and internal notes.</p>
+  <div class="mockup">
+    <div class="mockup-bar"><div class="dot" style="background:#ff5f57"></div><div class="dot" style="background:#febc2e"></div><div class="dot" style="background:#28c840"></div><div class="url">wms.stl-logistics.com/receiving</div></div>
+    <div class="mockup-body">
+      <div class="mockup-sidebar">
+        <div class="ms-logo"><div class="ms-brand"></div><div class="ms-sub"></div></div>
+        <div class="ms-item" style="background:#1e293b"><div class="ms-icon" style="background:#22c55e"></div><div class="ms-label" style="background:#64748b"></div></div>
+        <div class="ms-sub-item active"><div class="ms-label" style="background:#93c5fd;width:80px"></div></div>
+        <div class="ms-sub-item"><div class="ms-label" style="width:70px"></div></div>
+        <div class="ms-sub-item"><div class="ms-label" style="width:60px"></div></div>
+      </div>
+      <div class="mockup-content">
+        <div style="font-size:13px;font-weight:700;color:#1e293b;margin-bottom:12px">Receiving Orders</div>
+        <div class="dt-wrap">
+          <div class="dt-header"><div class="dt-search"></div><div class="dt-btn">All Status</div><div class="dt-btn">Refresh</div></div>
+          <div class="dt-row head">
+            <div class="dt-cell head" style="width:140px">Order Code</div>
+            <div class="dt-cell head" style="width:110px">Customer</div>
+            <div class="dt-cell head" style="width:100px">Order Date</div>
+            <div class="dt-cell head" style="flex:1">Status</div>
+          </div>
+          <div class="dt-row"><div class="dt-cell code" style="width:140px">RCV-2025-0041</div><div class="dt-cell" style="width:110px">ACME Corp</div><div class="dt-cell" style="width:100px">2025-06-01</div><div class="dt-cell" style="flex:1"><span class="badge badge-blue" style="font-size:10px">Processing</span></div></div>
+          <div class="dt-row"><div class="dt-cell code" style="width:140px">RCV-2025-0040</div><div class="dt-cell" style="width:110px">Beta LLC</div><div class="dt-cell" style="width:100px">2025-05-31</div><div class="dt-cell" style="flex:1"><span class="badge badge-amber" style="font-size:10px">Pre-Alert</span></div></div>
+          <div class="dt-row"><div class="dt-cell code" style="width:140px">RCV-2025-0039</div><div class="dt-cell" style="width:110px">Gamma Inc</div><div class="dt-cell" style="width:100px">2025-05-30</div><div class="dt-cell" style="flex:1"><span class="badge badge-green" style="font-size:10px">Complete</span></div></div>
+        </div>
+      </div>
+    </div>
+  </div>
+  <h3>Viewing Orders</h3>
+  <ol class="steps">
+    <li>Go to <strong>Receiving → Receiving Orders</strong>.</li>
+    <li>Orders load automatically. Search box filters by order code, customer, or any field.</li>
+    <li>Filter dropdowns narrow by <strong>Status</strong>, <strong>Warehouse</strong>, and <strong>Customer</strong>.</li>
+    <li>Pagination at the bottom — change page size to 10 / 30 / 50 / 100.</li>
+    <li>Click any row to open the detail panel on the right.</li>
+  </ol>
+  <h3>Detail Panel Tabs</h3>
+  <ul>
+    <li><strong>Info</strong> — order header (customer, dates, warehouse, container info)</li>
+    <li><strong>Items</strong> — line items: SKU, quantity, condition per item</li>
+    <li><strong>Docs</strong> — attached shipping documents</li>
+    <li><strong>Recv Info</strong> — internal notes (carton count, pallet count, container size, notes — saved to Supabase)</li>
+    <li><strong>Raw</strong> — full API JSON response for debugging</li>
+  </ul>
+  <h3>Changing Order Status</h3>
+  <div class="warn">Status changes are sent directly to the WMS API. Only advance status forward — backward transitions are blocked (except EA Hold which is always allowed).</div>
+  <ol class="steps">
+    <li>Click an order to open the detail panel.</li>
+    <li>Click <strong>Change Status</strong> in the Info tab.</li>
+    <li>Select the new status. For EA (Hold), a comment box appears — enter the reason.</li>
+    <li>Click <strong>Confirm</strong>. The list updates immediately.</li>
+  </ol>
+  <table>
+    <thead><tr><th>Code</th><th>Label</th><th>Meaning</th></tr></thead>
+    <tbody>
+      <tr><td><span class="badge badge-amber">AA</span></td><td>Pre-Alert</td><td>Order registered, shipment not yet arrived</td></tr>
+      <tr><td><span class="badge badge-blue">CA</span></td><td>Processing</td><td>Actively being received and counted</td></tr>
+      <tr><td><span class="badge badge-green">DA</span></td><td>Complete</td><td>Receiving finished, items put away</td></tr>
+      <tr><td><span class="badge badge-red">EA</span></td><td>Hold</td><td>Issue found — requires manager review</td></tr>
+    </tbody>
+  </table>
+  <h3>Receiving Info (Internal Notes)</h3>
+  <p>The <strong>Recv Info</strong> tab stores warehouse-internal data not in WMS:</p>
+  <table>
+    <thead><tr><th>Field</th><th>Description</th></tr></thead>
+    <tbody>
+      <tr><td>Container Size</td><td>20ft / 40ft / 40ft HC / 45ft / LCL / Air</td></tr>
+      <tr><td>Carton Count</td><td>Number of cartons physically received</td></tr>
+      <tr><td>Pallet Count</td><td>Number of pallets received</td></tr>
+      <tr><td>Notes</td><td>Free-text internal remarks (damage, discrepancies, etc.)</td></tr>
+    </tbody>
+  </table>
+  <p>Click <strong>Save Recv Info</strong> to persist. Data is restored automatically when you reopen the order.</p>
+</section>
+
+<section id="receiving-process">
+  <h2>Receiving Process</h2>
+  <p>Step-by-step barcode-scan workflow for physically receiving inventory at the dock. Best used on a tablet.</p>
+  <ol class="steps">
+    <li>Go to <strong>Receiving → Receiving Process</strong>.</li>
+    <li>Open orders (AA = Pre-Alert, CA = In-Progress) are listed with stow tag counts.</li>
+    <li>Scan the order barcode in the input box, or click <strong>Start</strong> next to an order.</li>
+    <li>The order transitions to <strong>CA (Processing)</strong> if it was AA.</li>
+    <li>You are taken to the item-by-item scan screen for that order.</li>
+    <li>Scan each item barcode and enter received quantities. Items turn green when confirmed.</li>
+    <li>When all items are done, click <strong>Complete Receiving</strong> to finalize (status → DA).</li>
+  </ol>
+  <div class="tip">Stow tags are automatically generated for received items and appear in the Stow Process queue immediately.</div>
+</section>
+
+<section id="stow">
+  <h2>Stow Process</h2>
+  <p>After receiving, each item must be assigned to a warehouse location (put-away). The Stow Process is a guided 4-step flow.</p>
+  <div class="mockup">
+    <div class="mockup-bar"><div class="dot" style="background:#ff5f57"></div><div class="dot" style="background:#febc2e"></div><div class="dot" style="background:#28c840"></div><div class="url">wms.stl-logistics.com/stow</div></div>
+    <div style="background:#f8fafc;padding:32px;display:flex;justify-content:center">
+      <div style="background:#fff;border-radius:16px;border:1px solid #e2e8f0;padding:28px;width:480px">
+        <div style="display:flex;align-items:center;margin-bottom:28px">
+          <div style="display:flex;flex-direction:column;align-items:center;flex:1"><div style="width:28px;height:28px;border-radius:50%;background:#3b82f6;color:#fff;display:flex;align-items:center;justify-content:center;font-size:11px;font-weight:800">1</div><div style="font-size:10px;color:#3b82f6;margin-top:4px;font-weight:600">Stow Tag</div></div>
+          <div style="flex:1;height:2px;background:#e2e8f0;margin-bottom:14px"></div>
+          <div style="display:flex;flex-direction:column;align-items:center;flex:1"><div style="width:28px;height:28px;border-radius:50%;background:#e2e8f0;color:#94a3b8;display:flex;align-items:center;justify-content:center;font-size:11px;font-weight:800">2</div><div style="font-size:10px;color:#94a3b8;margin-top:4px;font-weight:600">Quantity</div></div>
+          <div style="flex:1;height:2px;background:#e2e8f0;margin-bottom:14px"></div>
+          <div style="display:flex;flex-direction:column;align-items:center;flex:1"><div style="width:28px;height:28px;border-radius:50%;background:#e2e8f0;color:#94a3b8;display:flex;align-items:center;justify-content:center;font-size:11px;font-weight:800">3</div><div style="font-size:10px;color:#94a3b8;margin-top:4px;font-weight:600">Location</div></div>
+          <div style="flex:1;height:2px;background:#e2e8f0;margin-bottom:14px"></div>
+          <div style="display:flex;flex-direction:column;align-items:center;flex:1"><div style="width:28px;height:28px;border-radius:50%;background:#e2e8f0;color:#94a3b8;display:flex;align-items:center;justify-content:center;font-size:11px;font-weight:800">4</div><div style="font-size:10px;color:#94a3b8;margin-top:4px;font-weight:600">Confirm</div></div>
+        </div>
+        <div style="font-size:13px;font-weight:700;color:#1e293b;margin-bottom:6px">Step 1 — Scan Stow Tag</div>
+        <div style="font-size:12px;color:#64748b;margin-bottom:14px">Scan the stow tag barcode printed during receiving, or select from the pending list below.</div>
+        <div style="height:40px;border:1.5px solid #3b82f6;border-radius:10px;background:#eff6ff;display:flex;align-items:center;padding:0 14px"><div style="font-size:11px;color:#3b82f6;font-weight:600">Scan or type stow tag ID…</div></div>
+        <div style="margin-top:16px;font-size:11px;color:#94a3b8">📋 3 pending stow tags</div>
+      </div>
+    </div>
+  </div>
+  <table>
+    <thead><tr><th>Step</th><th>Action</th><th>Details</th></tr></thead>
+    <tbody>
+      <tr><td><strong>1 · Stow Tag</strong></td><td>Scan the stow tag barcode</td><td>Tags are auto-generated when receiving is processed. Pending tags are listed at the bottom for easy selection.</td></tr>
+      <tr><td><strong>2 · Quantity</strong></td><td>Confirm the quantity to stow</td><td>Shows item details (SKU, name, lot, condition). Adjust quantity if stowing partial.</td></tr>
+      <tr><td><strong>3 · Location</strong></td><td>Scan or enter the destination location</td><td>Enter location code (e.g. <code>01-31-11-04-01</code>). System validates the location exists in WMS.</td></tr>
+      <tr><td><strong>4 · Confirm</strong></td><td>Review summary and submit</td><td>Shows item + location + quantity. Click Confirm to write inventory to WMS. Stow tag is marked Done.</td></tr>
+    </tbody>
+  </table>
+  <div class="note">Completed stow tags are marked ✓ and removed from the pending list. You can restart a tag if an error was made.</div>
+</section>
+
+<!-- ── Shipping ── -->
+<section id="shipping">
+  <div class="section-hero">
+    <div class="hero-icon" style="background:rgba(245,158,11,.3)">🚚</div>
+    <h2>Shipping</h2>
+    <p>Four shipping types sharing the same interface: B2B, B2C, B2S, and B2E.</p>
+  </div>
+  <div class="feature-grid" style="grid-template-columns:repeat(2,1fr)">
+    <div class="feature-card" style="border-color:#bfdbfe"><div class="fc-icon">🏢</div><div class="fc-title">B2B — Business to Business</div><div class="fc-desc">Bulk orders to partners or distributors. Typically pallet-level shipments.</div></div>
+    <div class="feature-card" style="border-color:#e9d5ff"><div class="fc-icon">👤</div><div class="fc-title">B2C — Business to Consumer</div><div class="fc-desc">Direct-to-consumer e-commerce. Individual package shipments.</div></div>
+    <div class="feature-card" style="border-color:#fde68a"><div class="fc-icon">🏪</div><div class="fc-title">B2S — Business to Store</div><div class="fc-desc">Replenishment orders to retail store locations.</div></div>
+    <div class="feature-card" style="border-color:#99f6e4"><div class="fc-icon">🌐</div><div class="fc-title">B2E — Business to eCommerce</div><div class="fc-desc">Marketplace fulfillment (Amazon, Walmart, etc.).</div></div>
+  </div>
+  <h3>Order List</h3>
+  <ol class="steps">
+    <li>Navigate to <strong>Shipping → B2B</strong> (or B2C / B2S / B2E).</li>
+    <li>Orders load automatically. Search by order code, customer, tracking number, or address.</li>
+    <li>Filter by status using the dropdown.</li>
+    <li>Click <strong>Export</strong> to download visible rows as Excel.</li>
+    <li>Click any row to open the detail panel.</li>
+  </ol>
+  <h3>Detail Panel Tabs</h3>
+  <ul>
+    <li><strong>Info</strong> — receiver, address, carrier, tracking number, dimensions, weight</li>
+    <li><strong>Items</strong> — SKU-level line items with locations and quantities</li>
+    <li><strong>Docs</strong> — attached shipping documents</li>
+    <li><strong>Raw</strong> — full JSON for debugging</li>
+  </ul>
+  <h3>Changing Shipping Status</h3>
+  <ol class="steps">
+    <li>Open the order detail panel and click <strong>Change Status</strong>.</li>
+    <li>Select the new status. Only forward transitions are shown (HA and CC are always available).</li>
+    <li>Click <strong>Confirm</strong>. The change is pushed to the WMS API immediately.</li>
+  </ol>
+  <div class="warn">CC (Cancellation) requires a comment. Once cancelled, an order cannot be reactivated.</div>
+  <h3>Shipping Status Codes</h3>
+  <table>
+    <thead><tr><th>Code</th><th>Label</th><th>Description</th></tr></thead>
+    <tbody>
+      <tr><td><span class="badge badge-amber">AA</span></td><td>Out-Bound Request</td><td>Order created, awaiting packing</td></tr>
+      <tr><td><span class="badge badge-blue">CA</span></td><td>Packing Request</td><td>Packing requested</td></tr>
+      <tr><td><span class="badge badge-cyan">DA</span></td><td>Packing Complete</td><td>Packed, ready for carrier pickup</td></tr>
+      <tr><td><span class="badge badge-purple">AR</span></td><td>Auto Label Request</td><td>Label generation in progress</td></tr>
+      <tr><td><span class="badge badge-slate">AC</span></td><td>Auto Label Complete</td><td>Label generated</td></tr>
+      <tr><td><span class="badge badge-amber">LR</span></td><td>Twinny Packing Request</td><td>Sent to Twinny automation system</td></tr>
+      <tr><td><span class="badge badge-amber">L2</span></td><td>Twinny Cancel Request</td><td>Cancel requested at Twinny</td></tr>
+      <tr><td><span class="badge badge-teal">LC</span></td><td>Twinny Packing Complete</td><td>Packed by Twinny automation</td></tr>
+      <tr><td><span class="badge badge-red">HA</span></td><td>Hold</td><td>Order on hold</td></tr>
+      <tr><td><span class="badge badge-slate">CC</span></td><td>Cancelled</td><td>Order cancelled</td></tr>
+      <tr><td><span class="badge badge-green">FA</span></td><td>Complete</td><td>Shipped and confirmed</td></tr>
+    </tbody>
+  </table>
+</section>
+
+<section id="packing">
+  <h2>Packing</h2>
+  <p>Guided item-scan checklist for warehouse staff packing outbound orders.</p>
+  <ol class="steps">
+    <li>Go to <strong>Shipping → Packing</strong>.</li>
+    <li>Orders with status <strong>CA (Packing Request)</strong> are listed.</li>
+    <li>Scan the order barcode or click the order to start.</li>
+    <li>The packing screen shows each item: SKU, location, lot, required quantity.</li>
+    <li>Scan each item barcode. The circle turns to a green ✓ when scanned.</li>
+    <li>Ship-from and ship-to address cards are displayed for label printing reference.</li>
+    <li>When all items are checked, click <strong>Complete</strong> — the order advances to DA (Packing Complete).</li>
+  </ol>
+  <div class="note">Packing progress is saved to Supabase automatically. You can close the browser and resume the same packing session later.</div>
+</section>
+
+<!-- ── Returns ── -->
+<section id="returns">
+  <div class="section-hero">
+    <div class="hero-icon" style="background:rgba(239,68,68,.3)">↩️</div>
+    <h2>Returns</h2>
+    <p>View customer return orders from the WMS return order API.</p>
+  </div>
+  <ol class="steps">
+    <li>Go to <strong>Returns</strong> in the left sidebar.</li>
+    <li>Return orders load automatically (up to 100 records).</li>
+    <li>Click <strong>Refresh</strong> to reload the latest data.</li>
+    <li>The table columns are auto-detected from the API response.</li>
+  </ol>
+  <div class="note">Returns currently displays WMS data read-only. To process or update a return, use the WMS system directly.</div>
+</section>
+
+<!-- ── Inventory ── -->
+<section id="inventory">
+  <div class="section-hero">
+    <div class="hero-icon" style="background:rgba(99,102,241,.3)">🔍</div>
+    <h2>Inventory Inquiry</h2>
+    <p>Live inventory search across all warehouses. Supports single adjustments and bulk CSV upload.</p>
+  </div>
+  <h3>Searching Inventory</h3>
+  <ol class="steps">
+    <li>Go to <strong>Inventory → Inventory Inquiry</strong>.</li>
+    <li>Select a <strong>Warehouse</strong> (required). Optionally filter by <strong>Customer</strong>.</li>
+    <li>Use the search box to filter by SKU, product name, or location code.</li>
+    <li>Results show: Location, SKU, Product Name, Qty, Available Qty, Lot, Expire Date, Condition, Zone.</li>
+    <li>Click <strong>Export</strong> to download visible rows as Excel.</li>
+  </ol>
+  <h3>Inventory Adjustment (Single)</h3>
+  <ol class="steps">
+    <li>Click <strong>+ Adjust</strong> (blue button, top right).</li>
+    <li>Select warehouse and customer.</li>
+    <li>Enter or scan the location code. Auto-fills zone/aisle/bay/level/position.</li>
+    <li>Enter SKU, condition, quantity, lot, expire date, and remark.</li>
+    <li>Click <strong>Submit Adjustment</strong>. The WMS API processes the change immediately.</li>
+  </ol>
+  <h3>Batch Adjustment (CSV Upload)</h3>
+  <ol class="steps">
+    <li>Click the <strong>Upload</strong> button to open the batch panel.</li>
+    <li>Prepare CSV with headers: <code>locationCode, sku, condition, adjustQty, lotNo, expireDate, remark</code></li>
+    <li>Drag &amp; drop or select your CSV file. Preview rows appear with detected columns.</li>
+    <li>Click <strong>Submit All</strong>. Each row is processed with a progress bar.</li>
+    <li>Results show ✓ success or ✗ error per row with messages.</li>
+  </ol>
+  <div class="warn">Batch adjustments cannot be undone. Negative quantities reduce stock. Always verify your CSV before submitting.</div>
+  <h3>Condition Codes</h3>
+  <table>
+    <thead><tr><th>Code</th><th>Meaning</th></tr></thead>
+    <tbody>
+      <tr><td><code>GOOD</code></td><td>Sellable condition — normal active inventory</td></tr>
+      <tr><td><code>DMG</code></td><td>Damaged — quarantined, not for sale</td></tr>
+      <tr><td><code>RTRN</code></td><td>Returned item — pending inspection</td></tr>
+    </tbody>
+  </table>
+</section>
+
+<!-- ── History ── -->
+<section id="history">
+  <div class="section-hero">
+    <div class="hero-icon" style="background:rgba(148,163,184,.3)">🕒</div>
+    <h2>Inventory History</h2>
+    <p>Daily inventory snapshots stored in Supabase. Browse inventory as it was on any past date.</p>
+  </div>
+  <h3>Viewing a Snapshot</h3>
+  <ol class="steps">
+    <li>Go to <strong>Inventory → History</strong>.</li>
+    <li>Select a <strong>date</strong> (defaults to today) and <strong>Warehouse</strong>.</li>
+    <li>Click <strong>Load</strong>. Snapshot data loads from Supabase.</li>
+    <li>Table shows: Location, SKU, Product Name, Qty, Available Qty, Lot, Expire Date, Captured At (LA timezone).</li>
+    <li>Use the search box to filter. Click <strong>Export CSV</strong> to download.</li>
+  </ol>
+  <div class="note">Snapshots are captured automatically by a nightly cron job. If today's snapshot is missing, click <strong>Save to DB</strong> on the History page to trigger a manual capture.</div>
+  <h3>Using History for Storage Billing</h3>
+  <p>The Billing module reads History snapshots to compute storage fees. It fetches the 15th-of-month and last-day-of-month snapshots and averages them to determine billed storage quantities. See <a href="#storage-billing">Storage Billing</a> for details.</p>
+</section>
+
+<!-- ── Conflicts ── -->
+<section id="conflicts">
+  <h2>Location Conflicts</h2>
+  <p>Finds locations where multiple customers have inventory — a compliance and contamination risk.</p>
+  <ol class="steps">
+    <li>Go to <strong>Inventory → Location Conflicts</strong>.</li>
+    <li>The system scans all inventory and identifies locations shared by 2+ customers.</li>
+    <li>Conflicted locations are listed with each customer's items and quantities.</li>
+    <li>Direct staff to move inventory to dedicated single-customer locations to resolve conflicts.</li>
+  </ol>
+  <div class="warn">Resolve location conflicts promptly to prevent cross-customer contamination and inaccurate inventory counts.</div>
+</section>
+
+<!-- ── Products ── -->
+<section id="products">
+  <div class="section-hero">
+    <div class="hero-icon" style="background:rgba(168,85,247,.3)">🏷️</div>
+    <h2>Products</h2>
+    <p>Product master database: SKUs, barcodes, categories, and UOM (Unit of Measure) data.</p>
+  </div>
+  <h3>Browsing Products</h3>
+  <ol class="steps">
+    <li>Go to <strong>Products</strong> in the sidebar.</li>
+    <li>Products load from Supabase. Filter by customer using the dropdown.</li>
+    <li>Search by SKU, product name, barcode, or category.</li>
+    <li>Click a row to expand and see all fields plus UOM data.</li>
+    <li>Click <strong>Export</strong> to download all visible products as CSV.</li>
+  </ol>
+  <h3>Product Fields</h3>
+  <table>
+    <thead><tr><th>Field</th><th>Description</th></tr></thead>
+    <tbody>
+      <tr><td>SKU</td><td>Unique product identifier</td></tr>
+      <tr><td>Customer Code / Name</td><td>Owner customer</td></tr>
+      <tr><td>Product Name / Short Name</td><td>Full and abbreviated names</td></tr>
+      <tr><td>Barcode</td><td>Scannable barcode</td></tr>
+      <tr><td>Category (1st / 2nd)</td><td>Product category hierarchy</td></tr>
+      <tr><td>Unit Type</td><td>Base unit (EA, CS, PL, etc.)</td></tr>
+      <tr><td>Weight</td><td>Weight in kg</td></tr>
+      <tr><td>Status</td><td>Active / Inactive</td></tr>
+    </tbody>
+  </table>
+  <h3>UOM (Unit of Measure) Data</h3>
+  <ul>
+    <li><strong>Units per Carton</strong> — how many eaches in one carton</li>
+    <li><strong>Inner Pack Qty</strong> — inner pack size</li>
+    <li><strong>Pallet Qty</strong> — cartons per pallet</li>
+    <li><strong>Notes</strong> — additional packing notes</li>
+  </ul>
+</section>
+
+<!-- ── Location Master ── -->
+<section id="locations">
+  <div class="section-hero">
+    <div class="hero-icon" style="background:rgba(20,184,166,.3)">📍</div>
+    <h2>Location Master</h2>
+    <p>View all warehouse locations. Search, filter, and bulk-upload new locations.</p>
+  </div>
+  <h3>Viewing Locations</h3>
+  <ol class="steps">
+    <li>Go to <strong>Locations → Location Master</strong>.</li>
+    <li>Select a <strong>Warehouse</strong>. Locations load automatically (up to 9,999 records).</li>
+    <li>Search box filters by location code, zone, or occupancy type.</li>
+  </ol>
+  <h3>Location Code Structure</h3>
+  <p>Each location has a 5-part code: <code>Zone – Aisle – Bay – Level – Position</code></p>
+  <p>Example: <code>01-31-11-04-01</code> = Zone 01, Aisle 31, Bay 11, Level 04, Position 01</p>
+  <h3>Bulk Upload</h3>
+  <ol class="steps">
+    <li>Click <strong>Upload</strong> to open the upload panel.</li>
+    <li>Prepare a CSV/Excel file with headers:<br><code>zoneNm, aisleNm, bayNm, levelNm, positionNm, maxCbm, maxCbf, occupancyInfo, remark</code></li>
+    <li>Drag &amp; drop or click to select the file. Preview rows appear.</li>
+    <li>Click <strong>Upload All</strong>. Each location is created via the WMS API with progress shown.</li>
+    <li>Results show ✓ / ✗ per row with error details.</li>
+  </ol>
+  <div class="warn">The <code>occupancyInfo</code> field determines storage billing type. Use exact spelling: <em>Bin, Shelf, Carton, Pallet Short, Pallet Regular, Pallet Tall, Open Floor</em>.</div>
+</section>
+
+<!-- ── Available Locations ── -->
+<section id="available">
+  <h2>Available Locations</h2>
+  <p>Shows only empty locations — useful for assigning stow destinations.</p>
+  <ol class="steps">
+    <li>Go to <strong>Locations → Available Locations</strong>.</li>
+    <li>Select a warehouse. The page cross-references inventory data to identify empty slots.</li>
+    <li>Filter by zone or location type to find the right spot for incoming goods.</li>
+  </ol>
+</section>
+
+<!-- ── Billing ── -->
+<section id="billing">
+  <div class="section-hero">
+    <div class="hero-icon" style="background:rgba(59,130,246,.3)">🧾</div>
+    <h2>Billing — Invoices</h2>
+    <p>Create, edit, and export monthly customer invoices. Fees auto-calculated from WMS data.</p>
+  </div>
+  <div class="mockup">
+    <div class="mockup-bar"><div class="dot" style="background:#ff5f57"></div><div class="dot" style="background:#febc2e"></div><div class="dot" style="background:#28c840"></div><div class="url">wms.stl-logistics.com/billing</div></div>
+    <div class="mockup-body">
+      <div class="mockup-sidebar">
+        <div class="ms-logo"><div class="ms-brand"></div><div class="ms-sub"></div></div>
+        <div class="ms-item" style="background:#1e293b"><div class="ms-icon" style="background:#3b82f6"></div><div class="ms-label" style="background:#64748b"></div></div>
+        <div class="ms-sub-item active"><div class="ms-label" style="background:#93c5fd;width:60px"></div></div>
+        <div class="ms-sub-item"><div class="ms-label" style="width:70px"></div></div>
+      </div>
+      <div class="mockup-content">
+        <div style="display:flex;align-items:center;margin-bottom:12px">
+          <div style="font-size:13px;font-weight:700;color:#1e293b;flex:1">Invoices</div>
+          <div style="background:#3b82f6;color:#fff;border-radius:8px;padding:5px 12px;font-size:11px;font-weight:600">+ New Invoice</div>
+        </div>
+        <div class="dt-wrap">
+          <div class="dt-row head">
+            <div class="dt-cell head" style="width:90px">Period</div>
+            <div class="dt-cell head" style="width:120px">Customer</div>
+            <div class="dt-cell head" style="flex:1">Total</div>
+            <div class="dt-cell head" style="width:70px">Status</div>
+          </div>
+          <div class="dt-row"><div class="dt-cell code" style="width:90px">2025-05</div><div class="dt-cell" style="width:120px">ACME Corp</div><div class="dt-cell" style="flex:1;font-weight:600;color:#1e293b">$12,480.00</div><div class="dt-cell" style="width:70px"><span class="badge badge-green" style="font-size:10px">Final</span></div></div>
+          <div class="dt-row"><div class="dt-cell code" style="width:90px">2025-05</div><div class="dt-cell" style="width:120px">Beta LLC</div><div class="dt-cell" style="flex:1;font-weight:600;color:#1e293b">$8,320.00</div><div class="dt-cell" style="width:70px"><span class="badge badge-amber" style="font-size:10px">Draft</span></div></div>
+          <div class="dt-row"><div class="dt-cell code" style="width:90px">2025-04</div><div class="dt-cell" style="width:120px">ACME Corp</div><div class="dt-cell" style="flex:1;font-weight:600;color:#1e293b">$11,960.00</div><div class="dt-cell" style="width:70px"><span class="badge badge-green" style="font-size:10px">Final</span></div></div>
+        </div>
+      </div>
+    </div>
+  </div>
+  <h3>Creating a New Invoice</h3>
+  <ol class="steps">
+    <li>Click <strong>+ New Invoice</strong>.</li>
+    <li>Select <strong>Billing Period</strong> (YYYY-MM, e.g. 2025-05).</li>
+    <li>Select one or more <strong>Customers</strong>. Multiple = combined group invoice set.</li>
+    <li>Click <strong>Create</strong>. Invoice(s) initialize with zero quantities and default rates.</li>
+    <li>The invoice editor opens automatically.</li>
+  </ol>
+  <h3>Billing Categories</h3>
+  <table>
+    <thead><tr><th>Category</th><th>What It Covers</th></tr></thead>
+    <tbody>
+      <tr><td>Inbound Handling</td><td>Receiving fees — per order, carton, pallet, SKU</td></tr>
+      <tr><td>Storage</td><td>Monthly storage — per bin, shelf, carton, pallet, open floor</td></tr>
+      <tr><td>Fulfillment B2B</td><td>B2B picks, packing, palletizing, labels, inserts</td></tr>
+      <tr><td>Fulfillment B2C</td><td>B2C picks, fragile surcharge, labels, inserts</td></tr>
+      <tr><td>Return Management</td><td>Return processing + disposal (cost + 10%)</td></tr>
+      <tr><td>Warehouse Labor</td><td>Regular hours + overtime (weekday / weekend)</td></tr>
+    </tbody>
+  </table>
+</section>
+
+<section id="billing-editor">
+  <h2>Invoice Editor</h2>
+  <p>The main working area for an invoice — shows all line items with editable quantities and rates.</p>
+  <h3>Editor Layout</h3>
+  <ul>
+    <li><strong>Left panel</strong> — invoice metadata: period, customer, status, notes</li>
+    <li><strong>Center</strong> — line items table grouped by category with editable Qty and Rate</li>
+    <li><strong>Right panel tabs</strong> — Rate Table, OM Subsidy, Office Sublease, Summary, Storage Summary</li>
+  </ul>
+  <h3>Line Item Table Columns</h3>
+  <table>
+    <thead><tr><th>Column</th><th>Description</th></tr></thead>
+    <tbody>
+      <tr><td>Description</td><td>Service name (e.g. "Receiving — per Carton")</td></tr>
+      <tr><td>Qty</td><td>Editable quantity. <strong style="color:#3b82f6">Blue background</strong> = auto-filled from WMS.</td></tr>
+      <tr><td>Unit</td><td>Unit of measure (carton, order, piece, hour…)</td></tr>
+      <tr><td>Rate</td><td>Price per unit. Pulled from Rate Master if a custom rate is set.</td></tr>
+      <tr><td>Amount</td><td>Auto-calculated: Qty × Rate (or Cost × 1.10 for disposal items)</td></tr>
+    </tbody>
+  </table>
+  <h3>Saving</h3>
+  <ul>
+    <li><strong>Save Draft</strong> — saves with status "Draft." Can be edited again.</li>
+    <li><strong>Finalize</strong> — locks invoice as "Final." Read-only unless reverted.</li>
+    <li><strong>Save All</strong> — for multi-customer groups, saves all invoices at once.</li>
+  </ul>
+  <h3>Exporting to Excel</h3>
+  <p>Click <strong>Export Excel</strong> to generate a formatted multi-sheet workbook:</p>
+  <ul>
+    <li>Invoice summary with all line items and totals</li>
+    <li>Inbound detail sheet — per receiving order</li>
+    <li>B2B detail sheet — per order with picks, packing, labor breakdown</li>
+    <li>B2C detail sheet — per order with picks</li>
+    <li>Returns detail sheet</li>
+    <li>OM Subsidy sheet (if filled in)</li>
+  </ul>
+</section>
+
+<section id="wms-data">
+  <h2>WMS Source Data (Auto-Fill)</h2>
+  <p>Load raw WMS order data to auto-populate invoice quantities. Once loaded, data persists with the invoice.</p>
+  <h3>Loading WMS Data</h3>
+  <ol class="steps">
+    <li>Open an invoice in the editor.</li>
+    <li>In the WMS Data panel, select the <strong>Warehouse</strong> and confirm the <strong>Billing Period</strong>.</li>
+    <li>Click <strong>Load WMS Data</strong>. The system fetches receiving, B2B, B2C, and return orders for the period.</li>
+    <li>Invoice quantities are auto-populated (highlighted in blue).</li>
+    <li>Data is saved with the invoice — reopen the invoice anytime without re-fetching.</li>
+  </ol>
+  <div class="note"><strong>Load WMS Data is a reset button</strong> — clicking it again re-fetches from the API and overwrites manual edits. Use only to start fresh or fix a mistake.</div>
+  <h3>WMS Source Sub-Tabs</h3>
+  <ul>
+    <li><strong>Inbound</strong> — receiving orders with carton/pallet/SKU counts per order</li>
+    <li><strong>B2B</strong> — B2B shipping orders with pick/carton/packing/labor per order</li>
+    <li><strong>B2C</strong> — B2C shipping orders with pick counts and fragile items</li>
+    <li><strong>Returns</strong> — return orders processed in the billing period</li>
+  </ul>
+  <h3>Editing Source Quantities</h3>
+  <p>Each row in the source tables has editable fields. Editing any field automatically recalculates invoice line item totals.</p>
+  <h4>B2B Column Reference</h4>
+  <table>
+    <thead><tr><th>Abbrev</th><th>Full Name</th><th>Description / Billing Logic</th></tr></thead>
+    <tbody>
+      <tr><td><code>OC</code></td><td>Ordered Cartons</td><td>Cartons ordered by customer</td></tr>
+      <tr><td><code>PC</code></td><td>Picked Cartons</td><td>Cartons actually picked from inventory</td></tr>
+      <tr><td><code>SUP</code></td><td>Supplies</td><td>Supply boxes/materials used</td></tr>
+      <tr><td><code>PCS</code></td><td>Pieces</td><td>Total individual units picked → bills b2b_pick_piece</td></tr>
+      <tr><td><code>PLT</code></td><td>Pallets</td><td>Pallets used → bills b2b_palletizing</td></tr>
+      <tr><td><code>PKG</code></td><td>Packing</td><td>Charged when OC&gt;0 and OC≠PC (repacking scenario) → bills b2b_carton_packing</td></tr>
+      <tr><td><code>LBL</code></td><td>Labels</td><td>Labels applied → bills b2b_label</td></tr>
+      <tr><td><code>INS</code></td><td>Inserts</td><td>Inserts added → bills b2b_insert</td></tr>
+      <tr><td><code>LBR</code></td><td>Labor Regular</td><td>Regular labor hours (manually entered)</td></tr>
+      <tr><td><code>OTW</code></td><td>Labor OT Weekday</td><td>Overtime hours — weekday rate</td></tr>
+      <tr><td><code>OTE</code></td><td>Labor OT Weekend</td><td>Overtime hours — weekend rate</td></tr>
+    </tbody>
+  </table>
+</section>
+
+<section id="storage-billing">
+  <h2>Storage Billing</h2>
+  <p>Storage fees use daily inventory snapshots. The system averages the 15th-of-month and last-day-of-month to determine billed quantities.</p>
+  <h3>How Storage Is Calculated</h3>
+  <ul>
+    <li>Billed quantity = average of (snapshot on the 15th + snapshot on the last day)</li>
+    <li>Quantities count <strong>number of occupied locations</strong> by type — not units of inventory</li>
+    <li>Location types starting with "Re" (Re Bin, Re Shelf, etc.) count as their base type</li>
+  </ul>
+  <h3>Loading Storage Data</h3>
+  <ol class="steps">
+    <li>In the invoice editor, switch to the <strong>Storage</strong> tab in the WMS Data panel.</li>
+    <li>Click <strong>Load WMS History</strong>. Fetches snapshots for the 15th and last day of the billing period.</li>
+    <li>Storage quantities auto-apply to the Storage line items in the invoice.</li>
+    <li>Click <strong>Storage Summary</strong> (right panel tab) to see the per-customer, per-type grid.</li>
+  </ol>
+  <h3>Storage Type → Billing Item Mapping</h3>
+  <table>
+    <thead><tr><th>Billing Line Item</th><th>WMS Location Types Counted</th></tr></thead>
+    <tbody>
+      <tr><td>Storage — Bin</td><td>Bin, Re Bin, Re-Bin, ReBin</td></tr>
+      <tr><td>Storage — Shelf</td><td>Shelf, Shelf(Large), Re Shelf</td></tr>
+      <tr><td>Storage — Carton</td><td>Carton, Re Carton</td></tr>
+      <tr><td>Storage — Pallet Short</td><td>Pallet Short, Re Pallet Short</td></tr>
+      <tr><td>Storage — Pallet Regular</td><td>Pallet Regular, Re Pallet Regular</td></tr>
+      <tr><td>Storage — Pallet Tall</td><td>Pallet Tall, Re Pallet Tall</td></tr>
+      <tr><td>Storage — Open Floor</td><td>Open Floor, Re Open Floor</td></tr>
+    </tbody>
+  </table>
+  <h3>Storage Summary Panel</h3>
+  <p>Click <strong>Storage Summary</strong> in the right-side tab bar to see a cross-customer grid:</p>
+  <ul>
+    <li>Rows: each storage type with data</li>
+    <li>Columns per customer: 15th-day count / Last-day count / Average (billed)</li>
+    <li>TOTAL column: sum across all customers (multi-customer groups)</li>
+    <li>Footer: grand total per customer</li>
+    <li>Bottom strip: actual billed amounts from invoice line items</li>
+  </ul>
+</section>
+
+<section id="om-subsidy">
+  <h2>OM Subsidy</h2>
+  <p>Calculates the Operations Manager salary subsidy charged to the customer. Optional add-on to the invoice.</p>
+  <h3>Opening the Panel</h3>
+  <p>Click <strong>OM Subsidy</strong> in the right-side tab bar of the invoice editor.</p>
+  <h3>Input Fields</h3>
+  <table>
+    <thead><tr><th>Field</th><th>Description</th></tr></thead>
+    <tbody>
+      <tr><td>Wages (Monthly)</td><td>OM gross monthly wage</td></tr>
+      <tr><td>Allocation %</td><td>% of time allocated to this customer (e.g. 50 = 50%)</td></tr>
+      <tr><td>WC Gross Rate</td><td>Workers' Compensation gross rate (%)</td></tr>
+      <tr><td>WC Discount</td><td>Workers' Compensation discount (%)</td></tr>
+      <tr><td>GL Rate</td><td>General Liability insurance rate (%)</td></tr>
+      <tr><td>Dental (fixed)</td><td>Monthly dental insurance contribution ($)</td></tr>
+      <tr><td>Medical (fixed)</td><td>Monthly medical insurance contribution ($)</td></tr>
+    </tbody>
+  </table>
+  <p>The panel auto-calculates allocated wages, WC premium, GL premium, benefits, and the <strong>OM Subsidy Total</strong>.</p>
+  <div class="note">The OM Subsidy total is shown <strong>separately below the Grand Total</strong> in the Summary tab — it is not included in the invoice subtotal.</div>
+</section>
+
+<section id="summary-tab">
+  <h2>Summary Tab</h2>
+  <p>A full financial overview of the invoice, suitable for review before finalization.</p>
+  <h3>Opening the Summary</h3>
+  <p>Click <strong>Summary</strong> in the right-side tab bar of the invoice editor.</p>
+  <h3>Contents</h3>
+  <ul>
+    <li>Per-category subtotals: Inbound, Storage, Fulfillment B2B, Fulfillment B2C, Returns, Labor</li>
+    <li><strong>Grand Total</strong> — sum of all billing categories</li>
+    <li><strong>OM Subsidy</strong> — shown separately below Grand Total</li>
+    <li><strong>Office Sublease</strong> — shown separately below Grand Total</li>
+    <li>Multi-customer groups: each customer in a column + group total column</li>
+  </ul>
+  <div class="note">OM Subsidy and Office Sublease are excluded from Grand Total because they are billed separately with different payment terms.</div>
+</section>
+
+<!-- ── Rate Master ── -->
+<section id="rate-master">
+  <div class="section-hero">
+    <div class="hero-icon" style="background:rgba(20,184,166,.3)">⚙️</div>
+    <h2>Rate Master</h2>
+    <p>Set custom billing rates per customer. Overrides system defaults when invoices are created.</p>
+  </div>
+  <h3>Managing Rates</h3>
+  <ol class="steps">
+    <li>Go to <strong>Billing → Rate Master</strong>.</li>
+    <li>Select a customer from the dropdown to view their current rates.</li>
+    <li>Click <strong>Edit</strong> to modify any rate. Leave blank to use the system default.</li>
+    <li>Click <strong>Save</strong>. Rates take effect on the next invoice creation or when <strong>Apply Rate Master</strong> is clicked in the editor.</li>
+  </ol>
+  <h3>Default Rate Reference</h3>
+  <table>
+    <thead><tr><th>Category</th><th>Service</th><th>Unit</th><th>Default Rate</th></tr></thead>
+    <tbody>
+      <tr><td>Inbound</td><td>Per Order</td><td>order</td><td>$20.00</td></tr>
+      <tr><td>Inbound</td><td>Per Carton</td><td>carton</td><td>$2.50</td></tr>
+      <tr><td>Inbound</td><td>Per Pallet</td><td>pallet</td><td>$12.00</td></tr>
+      <tr><td>Inbound</td><td>Per SKU</td><td>SKU</td><td>$5.00</td></tr>
+      <tr><td>Storage</td><td>Bin</td><td>bin/mo</td><td>$3.00</td></tr>
+      <tr><td>Storage</td><td>Shelf</td><td>shelf/mo</td><td>$5.00</td></tr>
+      <tr><td>Storage</td><td>Carton</td><td>carton/mo</td><td>$2.50</td></tr>
+      <tr><td>Storage</td><td>Pallet Short</td><td>pallet/mo</td><td>$20.00</td></tr>
+      <tr><td>Storage</td><td>Pallet Regular</td><td>pallet/mo</td><td>$25.00</td></tr>
+      <tr><td>Storage</td><td>Pallet Tall</td><td>pallet/mo</td><td>$30.00</td></tr>
+      <tr><td>Storage</td><td>Open Floor</td><td>loc/mo</td><td>$15.00</td></tr>
+      <tr><td>Fulfillment B2B</td><td>Order Fee</td><td>order</td><td>$5.00</td></tr>
+      <tr><td>Fulfillment B2B</td><td>Pick per Piece</td><td>piece</td><td>$0.30</td></tr>
+      <tr><td>Fulfillment B2B</td><td>Pick per Carton</td><td>carton</td><td>$2.00</td></tr>
+      <tr><td>Fulfillment B2B</td><td>Pick per Pallet</td><td>pallet</td><td>$10.00</td></tr>
+      <tr><td>Fulfillment B2B</td><td>Carton Packing</td><td>carton</td><td>$1.50</td></tr>
+      <tr><td>Fulfillment B2B</td><td>Palletizing</td><td>pallet</td><td>$8.00</td></tr>
+      <tr><td>Fulfillment B2C</td><td>Order Fee</td><td>order</td><td>$3.50</td></tr>
+      <tr><td>Fulfillment B2C</td><td>Pick per Piece</td><td>piece</td><td>$0.25</td></tr>
+      <tr><td>Fulfillment B2C</td><td>Fragile Surcharge</td><td>order</td><td>$1.00</td></tr>
+      <tr><td>Returns</td><td>Return Processing</td><td>order</td><td>$10.00</td></tr>
+      <tr><td>Returns</td><td>Disposal</td><td>cost</td><td>cost + 10%</td></tr>
+      <tr><td>Labor</td><td>Regular Hour</td><td>hour</td><td>$25.00</td></tr>
+      <tr><td>Labor</td><td>Overtime Weekday</td><td>hour</td><td>$37.50</td></tr>
+      <tr><td>Labor</td><td>Overtime Weekend</td><td>hour</td><td>$50.00</td></tr>
+    </tbody>
+  </table>
+</section>
+
+<!-- ── Status Codes Reference ── -->
+<section id="status-codes">
+  <h2>🔖 Status Code Reference</h2>
+  <h3>Receiving Order Status</h3>
+  <table>
+    <thead><tr><th>Code</th><th>Name</th><th>Description</th></tr></thead>
+    <tbody>
+      <tr><td><span class="badge badge-amber">AA</span></td><td>Pre-Alert</td><td>Order registered, shipment not yet arrived</td></tr>
+      <tr><td><span class="badge badge-blue">CA</span></td><td>Processing</td><td>Actively being received</td></tr>
+      <tr><td><span class="badge badge-green">DA</span></td><td>Complete</td><td>Receiving finished</td></tr>
+      <tr><td><span class="badge badge-red">EA</span></td><td>Hold</td><td>Issue found — pending manager review</td></tr>
+    </tbody>
+  </table>
+  <h3>Shipping Order Status</h3>
+  <table>
+    <thead><tr><th>Code</th><th>Name</th><th>Description</th></tr></thead>
+    <tbody>
+      <tr><td><span class="badge badge-amber">AA</span></td><td>Out-Bound Request</td><td>Order created</td></tr>
+      <tr><td><span class="badge badge-blue">CA</span></td><td>Packing Request</td><td>Ready to pack</td></tr>
+      <tr><td><span class="badge badge-cyan">DA</span></td><td>Packing Complete</td><td>Packed, awaiting pickup</td></tr>
+      <tr><td><span class="badge badge-purple">AR</span></td><td>Auto Label Request</td><td>Label generation in progress</td></tr>
+      <tr><td><span class="badge badge-slate">AC</span></td><td>Auto Label Complete</td><td>Label generated</td></tr>
+      <tr><td><span class="badge badge-amber">LR</span></td><td>Twinny Packing Request</td><td>Sent to Twinny system</td></tr>
+      <tr><td><span class="badge badge-amber">L2</span></td><td>Twinny Cancel Request</td><td>Cancel request at Twinny</td></tr>
+      <tr><td><span class="badge badge-teal">LC</span></td><td>Twinny Packing Complete</td><td>Packed by Twinny</td></tr>
+      <tr><td><span class="badge badge-red">HA</span></td><td>Hold</td><td>On hold</td></tr>
+      <tr><td><span class="badge badge-slate">CC</span></td><td>Cancelled</td><td>Order cancelled</td></tr>
+      <tr><td><span class="badge badge-green">FA</span></td><td>Complete</td><td>Shipped and confirmed</td></tr>
+    </tbody>
+  </table>
+  <h3>Invoice Status</h3>
+  <table>
+    <thead><tr><th>Status</th><th>Description</th><th>Editable?</th></tr></thead>
+    <tbody>
+      <tr><td><span class="badge badge-amber">Draft</span></td><td>Invoice is being prepared</td><td>Yes</td></tr>
+      <tr><td><span class="badge badge-green">Final</span></td><td>Invoice locked and ready to send</td><td>No (revert to edit)</td></tr>
+    </tbody>
+  </table>
+</section>
+
+<!-- ── Tips ── -->
+<section id="tips">
+  <h2>💡 Tips &amp; Shortcuts</h2>
+  <h3>General Navigation</h3>
+  <ul>
+    <li>Click the <strong>STL WMS logo</strong> (top of sidebar) to return to Dashboard from anywhere.</li>
+    <li>Sidebar groups collapse/expand by clicking the group header (Inventory, Shipping, Receiving, etc.).</li>
+    <li>The active page is highlighted in <strong>blue</strong>.</li>
+    <li>Browser Back/Forward work — the app is fully router-based (Next.js App Router).</li>
+  </ul>
+  <h3>Dashboard</h3>
+  <ul>
+    <li>KPI cards are clickable — they navigate to the related page.</li>
+    <li>Click a Receiving Pipeline status card to filter the order table below.</li>
+    <li>The auto-refresh timer resets whenever you click Refresh manually.</li>
+    <li>Hover donut chart segments to see detailed counts.</li>
+  </ul>
+  <h3>Receiving &amp; Stow</h3>
+  <ul>
+    <li>The scan input box auto-focuses on page load — just start scanning.</li>
+    <li>Receiving Info saves automatically to Supabase — no need to re-enter on revisit.</li>
+    <li>Status changes are logged in the WMS and cannot be undone (except EA ↔ any status).</li>
+    <li>Stow tags persist even if you close the browser. Resume them from the pending list.</li>
+  </ul>
+  <h3>Shipping</h3>
+  <ul>
+    <li>All 4 shipping types (B2B/B2C/B2S/B2E) share the same interface. The color accent differs.</li>
+    <li>The Export button downloads all currently visible rows — use status filter to export subsets.</li>
+    <li>Packing sessions save automatically — staff can resume an interrupted packing job.</li>
+  </ul>
+  <h3>Billing</h3>
+  <ul>
+    <li>Always <strong>Load WMS Data first</strong> before editing quantities — it sets the auto-fill baseline.</li>
+    <li>Blue-highlighted Qty fields were auto-filled — verify them before finalizing.</li>
+    <li>WMS source data is saved with the invoice. No need to re-load on subsequent opens.</li>
+    <li>Set Rate Master rates for a customer <em>before</em> creating their invoice for automatic rate application.</li>
+    <li>For multi-customer billing periods, create a group invoice (select multiple customers) to export together.</li>
+    <li>The Storage Summary panel appears only after loading WMS History data.</li>
+    <li>OM Subsidy and Office Sublease totals are always shown separately from the Grand Total.</li>
+  </ul>
+  <h3>Inventory &amp; Locations</h3>
+  <ul>
+    <li>If today's inventory snapshot is missing in History, click <strong>Save to DB</strong> to trigger a manual capture.</li>
+    <li>Check Location Conflicts weekly to catch cross-customer storage issues early.</li>
+    <li>Batch CSV upload is the fastest way to adjust large quantities — prepare the CSV in Excel first.</li>
+    <li>The <code>occupancyInfo</code> field in location uploads must match exact spelling for storage billing to work.</li>
+  </ul>
+  <div class="tip">When in doubt, click the <strong>Refresh</strong> button on any page to re-fetch the latest WMS data. All pages show the timestamp of the last successful load.</div>
+</section>
+
+</main>
+
+<script>
+const links = document.querySelectorAll('.toc-link');
+const sections = document.querySelectorAll('section[id]');
+const observer = new IntersectionObserver((entries) => {
+  entries.forEach(entry => {
+    if (entry.isIntersecting) {
+      links.forEach(l => l.classList.remove('active'));
+      const active = document.querySelector('.toc-link[href="#' + entry.target.id + '"]');
+      if (active) active.classList.add('active');
+    }
+  });
+}, { rootMargin: '-15% 0px -70% 0px', threshold: 0 });
+sections.forEach(s => observer.observe(s));
+</script>
+</body>
+</html>

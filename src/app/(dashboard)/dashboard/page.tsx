@@ -5,7 +5,7 @@ import { useAuth } from "@/contexts/auth-context";
 import { useRouter } from "next/navigation";
 import {
   RefreshCw, MapPin, PackageCheck, Truck, RotateCcw, Boxes, TrendingUp,
-  AlertCircle, ChevronRight, LayoutGrid,
+  AlertCircle, ChevronRight, LayoutGrid, BarChart2, Maximize2,
 } from "lucide-react";
 
 type Row = Record<string, unknown>;
@@ -27,43 +27,284 @@ const LOC_COLORS: Record<string, { bar: string; dot: string; grad: string; hex: 
 };
 const FALLBACK_COLORS = ["#94a3b8","#64748b","#475569","#334155"];
 
-/* ── Donut Chart ── */
+/* ── Inventory Trend Chart ── */
+type ByWarehouse = Record<string, { total_qty: number; sku_count: number; location_count: number }>;
+type TrendPoint = { date: string; total_qty: number; sku_count: number; location_count: number; by_warehouse: ByWarehouse };
+type TrendMetric = "total_qty" | "sku_count" | "location_count";
+
+const TREND_META: Record<TrendMetric, { label: string; color: string; unit: string }> = {
+  total_qty:      { label: "Total Qty", color: "#3b82f6", unit: " EA"   },
+  sku_count:      { label: "SKUs",      color: "#a855f7", unit: " SKUs" },
+  location_count: { label: "Locations", color: "#14b8a6", unit: " locs" },
+};
+
+function InventoryTrendChart({
+  data, warehouses, filterWh, onFilterWh,
+}: {
+  data: TrendPoint[];
+  warehouses: string[];
+  filterWh: string;
+  onFilterWh: (wh: string) => void;
+}) {
+  const [metric, setMetric] = useState<TrendMetric>("total_qty");
+  const [hoverIdx, setHoverIdx] = useState<number | null>(null);
+  // animKey changes whenever we want to replay the draw animation
+  const [animKey, setAnimKey] = useState(0);
+
+  const pts_data = useMemo(() => {
+    if (!filterWh) return data;
+    return data.map((d) => {
+      const wh = d.by_warehouse[filterWh] ?? { total_qty: 0, sku_count: 0, location_count: 0 };
+      return { ...d, total_qty: wh.total_qty, sku_count: wh.sku_count, location_count: wh.location_count };
+    });
+  }, [data, filterWh]);
+
+  // Re-trigger draw animation on metric / filter / data change
+  useEffect(() => { setAnimKey((k) => k + 1); }, [metric, filterWh, pts_data.length]);
+
+  const latest = pts_data[pts_data.length - 1];
+
+  if (pts_data.length === 0) {
+    return (
+      <div className="flex flex-col items-center justify-center h-32 gap-1.5">
+        <BarChart2 className="w-7 h-7 text-slate-200" />
+        <p className="text-xs text-slate-400">No snapshot data yet</p>
+        <p className="text-[11px] text-slate-300">Run a snapshot from the History page</p>
+      </div>
+    );
+  }
+
+  const meta = TREND_META[metric];
+  const values = pts_data.map((d) => d[metric]);
+  const maxVal = Math.max(...values, 1);
+  const minVal = Math.min(...values, 0);
+  const range = maxVal - minVal || 1;
+
+  const W = 560; const H = 150;
+  const padL = 46; const padR = 14; const padT = 14; const padB = 24;
+  const cW = W - padL - padR;
+  const cH = H - padT - padB;
+  const n = pts_data.length;
+
+  const xOf = (i: number) => padL + (n > 1 ? (i / (n - 1)) * cW : cW / 2);
+  const yOf = (v: number) => padT + (1 - (v - minVal) / range) * cH;
+
+  const svgPts = pts_data.map((d, i) => ({ x: xOf(i), y: yOf(d[metric]), ...d }));
+  const linePath = svgPts.map((p, i) => `${i === 0 ? "M" : "L"}${p.x.toFixed(1)},${p.y.toFixed(1)}`).join(" ");
+  const areaPath = `${linePath} L${svgPts[n-1].x.toFixed(1)},${(padT+cH).toFixed(1)} L${svgPts[0].x.toFixed(1)},${(padT+cH).toFixed(1)}Z`;
+
+  // Min / max indices
+  const maxIdx = values.reduce((mi, v, i) => v > values[mi] ? i : mi, 0);
+  const minIdx = values.reduce((mi, v, i) => v < values[mi] ? i : mi, 0);
+  const showMinMax = maxIdx !== minIdx && range > 0;
+
+  // X-axis: show at most 6 evenly spaced labels, never overlap
+  const xLabels: number[] = [];
+  const maxLabels = Math.min(6, n);
+  for (let i = 0; i < maxLabels; i++) {
+    xLabels.push(Math.round((i / (maxLabels - 1)) * (n - 1)));
+  }
+
+  const yTicks = 3;
+  const hov = hoverIdx !== null ? svgPts[hoverIdx] : null;
+  const fmtVal = (v: number) =>
+    v >= 10000 ? `${(v / 1000).toFixed(0)}k` : v >= 1000 ? `${(v / 1000).toFixed(1)}k` : v.toLocaleString();
+
+  return (
+    <div>
+      {/* Header row */}
+      <div className="flex items-center gap-2 mb-2 flex-wrap">
+        <div className="flex gap-1">
+          {(Object.keys(TREND_META) as TrendMetric[]).map((m) => (
+            <button key={m} onClick={() => setMetric(m)}
+              className={`px-2.5 py-1 rounded-lg text-xs font-semibold transition-all duration-150 ${
+                metric === m ? "text-white shadow-sm" : "text-slate-400 bg-slate-100 hover:bg-slate-200"
+              }`}
+              style={metric === m ? { background: TREND_META[m].color } : {}}
+            >
+              {TREND_META[m].label}
+            </button>
+          ))}
+        </div>
+
+        {warehouses.length > 1 && (
+          <select value={filterWh} onChange={(e) => onFilterWh(e.target.value)}
+            className="text-[11px] border border-slate-200 rounded-lg px-2 py-1 text-slate-600 bg-white focus:outline-none focus:ring-1 focus:ring-blue-300"
+          >
+            <option value="">All Warehouses</option>
+            {warehouses.map((wh) => <option key={wh} value={wh}>{wh}</option>)}
+          </select>
+        )}
+
+        {latest && (
+          <span className="text-[11px] text-slate-400 ml-auto">
+            Latest <span className="font-semibold text-slate-700">{fmtVal(latest[metric])}</span>{meta.unit}
+            <span className="text-slate-300 mx-1">·</span>{latest.date}
+          </span>
+        )}
+      </div>
+
+      {/* SVG Chart */}
+      <div className="relative">
+        <svg viewBox={`0 0 ${W} ${H}`} style={{ width: "100%", height: "auto", display: "block", overflow: "visible" }}>
+          <defs>
+            <linearGradient id={`tg-${metric}`} x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0%" stopColor={meta.color} stopOpacity="0.18" />
+              <stop offset="100%" stopColor={meta.color} stopOpacity="0.01" />
+            </linearGradient>
+            {/* Clip path so line draw animation stays within chart */}
+            <clipPath id="chartClip">
+              <rect x={padL} y={0} width={cW} height={H} />
+            </clipPath>
+          </defs>
+
+          {/* Y gridlines + labels */}
+          {Array.from({ length: yTicks }).map((_, i) => {
+            const vy = padT + (i / (yTicks - 1)) * cH;
+            const vv = maxVal - (i / (yTicks - 1)) * range;
+            return (
+              <g key={i}>
+                <line x1={padL} x2={W - padR} y1={vy} y2={vy}
+                  stroke="#f1f5f9" strokeWidth={1} strokeDasharray={i === 0 ? "" : "3,3"} />
+                <text x={padL - 4} y={vy + 3.5} textAnchor="end" fontSize={7.5} fill="#b0b9c8">
+                  {fmtVal(vv)}
+                </text>
+              </g>
+            );
+          })}
+
+          {/* Area — fades in after line draw */}
+          <path key={`area-${animKey}`} d={areaPath} fill={`url(#tg-${metric})`}
+            style={{ animation: "areaFadeIn 0.4s ease 1.2s both" }} />
+
+          {/* Line — draw left to right */}
+          <path
+            key={`line-${animKey}`}
+            d={linePath}
+            fill="none"
+            stroke={meta.color}
+            strokeWidth={1.8}
+            strokeLinejoin="round"
+            strokeLinecap="round"
+            pathLength="1"
+            style={{
+              strokeDasharray: 1,
+              strokeDashoffset: 1,
+              animation: "lineDrawLTR 1.6s cubic-bezier(0.25, 0.46, 0.45, 0.94) forwards",
+            }}
+          />
+
+          {/* Min / Max markers */}
+          {showMinMax && !hov && (
+            <>
+              {/* Max */}
+              <circle cx={svgPts[maxIdx].x} cy={svgPts[maxIdx].y} r={3}
+                fill={meta.color} stroke="white" strokeWidth={1.5} />
+              <text
+                x={svgPts[maxIdx].x}
+                y={svgPts[maxIdx].y - 6}
+                textAnchor={maxIdx === 0 ? "start" : maxIdx === n - 1 ? "end" : "middle"}
+                fontSize={7} fontWeight={700} fill={meta.color}
+              >
+                ▲ {fmtVal(values[maxIdx])}
+              </text>
+              {/* Min */}
+              <circle cx={svgPts[minIdx].x} cy={svgPts[minIdx].y} r={3}
+                fill="#94a3b8" stroke="white" strokeWidth={1.5} />
+              <text
+                x={svgPts[minIdx].x}
+                y={svgPts[minIdx].y + 11}
+                textAnchor={minIdx === 0 ? "start" : minIdx === n - 1 ? "end" : "middle"}
+                fontSize={7} fontWeight={600} fill="#94a3b8"
+              >
+                ▼ {fmtVal(values[minIdx])}
+              </text>
+            </>
+          )}
+
+          {/* Hover dot */}
+          {hov && <circle cx={hov.x} cy={hov.y} r={3.5} fill={meta.color} stroke="white" strokeWidth={1.5} />}
+
+          {/* X-axis labels — max 6, no overlap */}
+          {xLabels.map((idx) => {
+            const x = xOf(idx);
+            const anchor = idx === 0 ? "start" : idx === n - 1 ? "end" : "middle";
+            return (
+              <text key={idx} x={x} y={H - 2} textAnchor={anchor} fontSize={7} fill="#b0b9c8">
+                {pts_data[idx].date.slice(5)}
+              </text>
+            );
+          })}
+
+          {/* Invisible hover hit zones */}
+          {svgPts.map((p, i) => {
+            const x0 = i === 0 ? padL : (svgPts[i-1].x + p.x) / 2;
+            const x1 = i === n-1 ? W - padR : (p.x + svgPts[i+1].x) / 2;
+            return (
+              <rect key={i} x={x0} y={padT} width={x1 - x0} height={cH}
+                fill="transparent"
+                onMouseEnter={() => setHoverIdx(i)}
+                onMouseLeave={() => setHoverIdx(null)}
+                style={{ cursor: "crosshair" }}
+              />
+            );
+          })}
+        </svg>
+
+        {/* Tooltip */}
+        {hov && (
+          <div className="absolute pointer-events-none z-10 bg-slate-900 text-white rounded-xl px-3 py-2 shadow-xl"
+            style={{
+              left: `${(hov.x / W) * 100}%`,
+              top: `${(hov.y / H) * 100}%`,
+              transform: hov.x > W * 0.7 ? "translate(-110%,-50%)" : "translate(10%,-50%)",
+              fontSize: 11, whiteSpace: "nowrap",
+            }}
+          >
+            <div style={{ fontWeight: 700, color: meta.color }}>{hov[metric].toLocaleString()}{meta.unit}</div>
+            <div style={{ color: "#94a3b8", fontSize: 10 }}>{hov.date}</div>
+            {metric === "total_qty" && (
+              <div style={{ color: "#64748b", fontSize: 10 }}>{hov.sku_count} SKUs · {hov.location_count} locs</div>
+            )}
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}
+
+/* ── Donut Chart — occupancy mode ── */
 function DonutChart({
   data, visible,
 }: {
-  data: [string, number][];
+  data: { type: string; total: number; occupied: number }[];
   visible: boolean;
 }) {
   const [hovered, setHovered] = useState<string | null>(null);
-  const total = data.reduce((s, [, c]) => s + c, 0);
-  if (total === 0) return <p className="text-xs text-slate-400 text-center py-8">No data</p>;
+  const totalOcc = data.reduce((s, d) => s + d.occupied, 0);
+  const totalAll = data.reduce((s, d) => s + d.total, 0);
+  if (totalAll === 0) return <p className="text-xs text-slate-400 text-center py-8">No data</p>;
 
-  const R = 54; const r = 34; const cx = 70; const cy = 70;
+  const R = 54; const cx = 70; const cy = 70;
   const circumference = 2 * Math.PI * R;
 
-  // build segments
-  let offset = -0.25 * circumference; // start at top
-  const segments = data.map(([type, count], i) => {
-    const pct = count / total;
+  let offset = -0.25 * circumference;
+  const segments = data.map((d, i) => {
+    const pct = totalOcc > 0 ? d.occupied / totalOcc : 0;
     const len = pct * circumference;
-    const seg = { type, count, pct, offset, len, color: LOC_COLORS[type]?.hex ?? FALLBACK_COLORS[i % FALLBACK_COLORS.length] };
+    const seg = { ...d, pct, offset, len, color: LOC_COLORS[d.type]?.hex ?? FALLBACK_COLORS[i % FALLBACK_COLORS.length] };
     offset += len;
     return seg;
   });
 
   const hovSeg = segments.find((s) => s.type === hovered);
-  const centerLabel = hovSeg
-    ? { top: hovSeg.type.split(" ")[0], count: hovSeg.count, pct: Math.round(hovSeg.pct * 100) }
-    : { top: "Total", count: total, pct: 100 };
+  const overallRate = totalAll > 0 ? Math.round((totalOcc / totalAll) * 100) : 0;
 
   return (
     <div className="flex flex-col items-center gap-4">
-      {/* ring */}
       <div className="relative">
         <svg width={140} height={140} viewBox="0 0 140 140">
-          {/* track */}
           <circle cx={cx} cy={cy} r={R} fill="none" stroke="#f1f5f9" strokeWidth={20} />
-          {/* segments */}
           {segments.map((seg) => {
             const isHov = hovered === seg.type;
             return (
@@ -89,36 +330,46 @@ function DonutChart({
               />
             );
           })}
-          {/* center text */}
-          <text x={cx} y={cy - 8} textAnchor="middle" className="text-slate-400" fontSize={9} fill="#94a3b8">{centerLabel.top}</text>
-          <text x={cx} y={cy + 8} textAnchor="middle" fontWeight="800" fontSize={18} fill={hovSeg ? hovSeg.color : "#1e293b"}>
-            {hovSeg ? `${centerLabel.pct}%` : centerLabel.count.toLocaleString()}
-          </text>
-          {hovSeg && (
-            <text x={cx} y={cy + 22} textAnchor="middle" fontSize={9} fill="#94a3b8">{hovSeg.count.toLocaleString()}</text>
+          {hovSeg ? (
+            <>
+              <text x={cx} y={cy - 10} textAnchor="middle" fontSize={9} fill="#94a3b8">{hovSeg.type.split(" ")[0]}</text>
+              <text x={cx} y={cy + 7} textAnchor="middle" fontWeight="800" fontSize={18} fill={hovSeg.color}>
+                {hovSeg.total > 0 ? Math.round((hovSeg.occupied / hovSeg.total) * 100) : 0}%
+              </text>
+              <text x={cx} y={cy + 21} textAnchor="middle" fontSize={9} fill="#94a3b8">
+                {hovSeg.occupied}/{hovSeg.total}
+              </text>
+            </>
+          ) : (
+            <>
+              <text x={cx} y={cy - 10} textAnchor="middle" fontSize={9} fill="#94a3b8">Occupancy</text>
+              <text x={cx} y={cy + 7} textAnchor="middle" fontWeight="800" fontSize={18} fill="#1e293b">
+                {overallRate}%
+              </text>
+              <text x={cx} y={cy + 21} textAnchor="middle" fontSize={9} fill="#94a3b8">
+                {totalOcc}/{totalAll}
+              </text>
+            </>
           )}
         </svg>
       </div>
 
-      {/* legend */}
       <div className="w-full space-y-1.5">
         {segments.map((seg) => {
           const isHov = hovered === seg.type;
+          const rate = seg.total > 0 ? Math.round((seg.occupied / seg.total) * 100) : 0;
           return (
             <div
               key={seg.type}
               onMouseEnter={() => setHovered(seg.type)}
               onMouseLeave={() => setHovered(null)}
-              className={`flex items-center gap-2 px-2 py-1 rounded-lg cursor-default transition-all duration-150
-                ${isHov ? "bg-slate-50 scale-[1.02]" : ""}`}
+              className={`flex items-center gap-2 px-2 py-1 rounded-lg cursor-default transition-all duration-150 ${isHov ? "bg-slate-50 scale-[1.02]" : ""}`}
             >
               <span className="w-2.5 h-2.5 rounded-full flex-shrink-0 transition-transform duration-150"
                 style={{ background: seg.color, transform: isHov ? "scale(1.4)" : "scale(1)" }} />
               <span className="text-xs text-slate-600 flex-1 truncate">{seg.type}</span>
-              <span className="text-xs font-bold tabular-nums" style={{ color: isHov ? seg.color : "#334155" }}>
-                {seg.count.toLocaleString()}
-              </span>
-              <span className="text-xs text-slate-400 w-8 text-right tabular-nums">{Math.round(seg.pct * 100)}%</span>
+              <span className="text-xs text-slate-400 tabular-nums">{seg.occupied}/{seg.total}</span>
+              <span className="text-xs font-bold tabular-nums w-8 text-right" style={{ color: isHov ? seg.color : "#334155" }}>{rate}%</span>
             </div>
           );
         })}
@@ -256,6 +507,10 @@ export default function DashboardPage() {
   const [locations, setLocations] = useState<Row[]>([]);
   const [receiving, setReceiving] = useState<Row[]>([]);
   const [inventory, setInventory] = useState<Row[]>([]);
+  const [inventoryTrend, setInventoryTrend] = useState<TrendPoint[]>([]);
+  const [trendWarehouses, setTrendWarehouses] = useState<string[]>([]);
+  const [trendFilterWh, setTrendFilterWh] = useState("");
+  const [snapshotOccupied, setSnapshotOccupied] = useState<Set<string>>(new Set());
   const [error, setError] = useState("");
   const [lastUpdated, setLastUpdated] = useState<Date | null>(null);
 
@@ -289,7 +544,7 @@ export default function DashboardPage() {
     setAnimated(false);
     setBarsVisible(false);
     try {
-      const [r1, , r3, r4, r5] = await Promise.all([
+      const [r1, , r3, r4, r5, rTrend] = await Promise.all([
         fetch("/api/wms/dashboard", { headers }),
         fetch("/api/wms/dashboard/sidebar-summary", { headers }),
         fetch("/api/wms/warehouse/location/list", {
@@ -300,17 +555,21 @@ export default function DashboardPage() {
           method: "POST", headers,
           body: JSON.stringify({ page: 1, limit: 9999 }),
         }),
-        // inventory/detail — 전체 재고 (warehouseCode 없이 = 전 창고)
         fetch("/api/wms/inventory/detail", {
           method: "POST", headers,
           body: JSON.stringify({ pageSize: 9999 }),
         }),
+        fetch("/api/inventory-trend"),
       ]);
-      const [d1, d3, d4, d5] = await Promise.all([r1.json(), r3.json(), r4.json(), r5.json()]);
+      const [d1, d3, d4, d5, dTrend] = await Promise.all([r1.json(), r3.json(), r4.json(), r5.json(), rTrend.json()]);
       setSummary((d1?.data ?? d1) as Row);
       setLocations(parseList(d3, ["data", "list"], ["data"], []));
       setReceiving(parseList(d4, ["data", "list"], ["data"], ["list"], []));
       setInventory(parseList(d5, ["data"], ["data", "list"], ["list"], []));
+      setInventoryTrend((dTrend?.trend ?? []) as TrendPoint[]);
+      setTrendWarehouses((dTrend?.warehouses ?? []) as string[]);
+      const occLocs = (dTrend?.occupied_locations ?? []) as string[];
+      setSnapshotOccupied(new Set(occLocs.map((l: string) => l.toLowerCase().replace(/[\s\-_/]+/g, ""))));
       setLastUpdated(new Date());
       setTimeout(() => setAnimated(true), 80);
       setTimeout(() => setBarsVisible(true), 300);
@@ -343,23 +602,67 @@ export default function DashboardPage() {
     return 0;
   };
 
+  // Normalize location code: strip all separators and lowercase
+  const normLc = (s: string) => s.toLowerCase().replace(/[\s\-_/]+/g, "");
+
+  // Build a normalized location key from an object — handles both location-list fields (zoneNm)
+  // and inventory fields (zoneName / locationCode)
+  const locKey = (obj: Row): string => {
+    const direct = String(obj.locationCode ?? obj.location ?? "");
+    if (direct) return normLc(direct);
+    // location/list bulk response uses zoneNm, aisleNm, bayNm, levelNm, positionNm
+    const z = String(obj.zoneNm  ?? obj.zoneName  ?? obj.zone  ?? "");
+    const a = String(obj.aisleNm ?? obj.aisleName ?? obj.aisle ?? "");
+    const b = String(obj.bayNm   ?? obj.bayName   ?? obj.bay   ?? "");
+    const l = String(obj.levelNm ?? obj.levelName ?? obj.level ?? "");
+    const p = String(obj.positionNm ?? obj.positionName ?? obj.position ?? "");
+    return normLc([z, a, b, l, p].filter(Boolean).join(""));
+  };
+
+  // Location codes that have inventory — merged from live API + Supabase snapshot
+  const occupiedLocCodes = useMemo(() => {
+    const s = new Set<string>();
+    // From live inventory API response (field-based)
+    for (const inv of inventory) {
+      const k = locKey(inv);
+      if (k) s.add(k);
+    }
+    // From Supabase snapshot: location stored as "zone-aisle-bay-level-position"
+    // normLc strips all separators → matches locKey output
+    snapshotOccupied.forEach((k) => s.add(k));
+    return s;
+  }, [inventory, snapshotOccupied]); // eslint-disable-line
+
   const locByType = useMemo(() => {
-    const map: Record<string, number> = {};
+    const map: Record<string, { total: number; occupied: number }> = {};
     for (const loc of locations) {
       const t = String(loc.occupancyInfo ?? "Other");
-      map[t] = (map[t] ?? 0) + 1;
+      if (!map[t]) map[t] = { total: 0, occupied: 0 };
+      map[t].total++;
+      // Check qty fields first (available when searching individual location)
+      const qty = Number(loc.currentQty ?? loc.locQty ?? loc.stockQty ?? loc.onHandQty ?? loc.inventoryQty ?? loc.qty ?? -1);
+      const k = locKey(loc);
+      if (qty > 0 || (k && occupiedLocCodes.has(k))) map[t].occupied++;
     }
-    return Object.entries(map).sort((a, b) => b[1] - a[1]);
-  }, [locations]);
+    return Object.entries(map)
+      .map(([type, { total, occupied }]) => ({ type, total, occupied }))
+      .sort((a, b) => b.occupied - a.occupied);
+  }, [locations, occupiedLocCodes]); // eslint-disable-line
 
   const locByZone = useMemo(() => {
-    const map: Record<string, number> = {};
+    const map: Record<string, { total: number; occupied: number }> = {};
     for (const loc of locations) {
       const z = String(loc.zoneNm ?? "?");
-      map[z] = (map[z] ?? 0) + 1;
+      if (!map[z]) map[z] = { total: 0, occupied: 0 };
+      map[z].total++;
+      const qty = Number(loc.currentQty ?? loc.locQty ?? loc.stockQty ?? loc.onHandQty ?? loc.inventoryQty ?? loc.qty ?? -1);
+      const k = locKey(loc);
+      if (qty > 0 || (k && occupiedLocCodes.has(k))) map[z].occupied++;
     }
-    return Object.entries(map).sort((a, b) => a[0].localeCompare(b[0]));
-  }, [locations]);
+    return Object.entries(map)
+      .map(([zone, { total, occupied }]) => ({ zone, total, occupied }))
+      .sort((a, b) => a.zone.localeCompare(b.zone));
+  }, [locations, occupiedLocCodes]); // eslint-disable-line
 
   const rcvByStatus = useMemo(() => {
     const map: Record<string, number> = { AA: 0, CA: 0, DA: 0, EA: 0 };
@@ -370,7 +673,7 @@ export default function DashboardPage() {
     return map;
   }, [receiving]);
 
-  const maxZoneCount = Math.max(...locByZone.map(([, c]) => c), 1);
+  const maxZoneOccupied = Math.max(...locByZone.map((z) => z.occupied), 1);
 
   const recentOrders = useMemo(() => {
     const list = selectedStatus
@@ -466,6 +769,12 @@ export default function DashboardPage() {
           70%  { box-shadow: 0 0 0 8px rgba(239,68,68,0); }
           100% { box-shadow: 0 0 0 0 rgba(239,68,68,0); }
         }
+        @keyframes lineDrawLTR {
+          to { stroke-dashoffset: 0; }
+        }
+        @keyframes areaFadeIn {
+          to { opacity: 1; }
+        }
       `}</style>
 
       <div className="p-8">
@@ -502,6 +811,15 @@ export default function DashboardPage() {
             </div>
 
             <button
+              onClick={() => router.push("/kpi")}
+              className="flex items-center gap-2 text-sm text-slate-600 hover:text-purple-600 border border-slate-200 hover:border-purple-300 rounded-xl px-3 py-2 hover:bg-purple-50 transition-all duration-200 active:scale-95"
+              title="Open KPI Display (fullscreen)"
+            >
+              <Maximize2 className="w-4 h-4" />
+              KPI Display
+            </button>
+
+            <button
               onClick={load} disabled={loading}
               className="flex items-center gap-2 text-sm text-slate-600 hover:text-blue-600 border border-slate-200 hover:border-blue-300 rounded-xl px-3 py-2 hover:bg-blue-50 transition-all duration-200 disabled:opacity-50 active:scale-95"
             >
@@ -517,17 +835,30 @@ export default function DashboardPage() {
           </div>
         )}
 
-        {/* ── KPI Row 1: 핵심 운영 지표 ── */}
-        <div className="grid grid-cols-1 lg:grid-cols-3 gap-4 mb-4">
-          <KpiCard label="Pending Receiving" value={pendingReceiving} sub="Scheduled inbound" icon={PackageCheck} accentColor="bg-emerald-500" numColor="text-emerald-600" href="/receiving" animated={animated} delay={0}   size="lg" />
-          <KpiCard label="Pending Shipments" value={pendingShipments} sub="Awaiting dispatch" icon={Truck}        accentColor="bg-amber-500"   numColor="text-amber-600"   href="/shipping"  animated={animated} delay={60}  size="lg" />
-          <KpiCard label="Returns"           value={returns}          sub="Needs review"       icon={RotateCcw}    accentColor="bg-red-500"     numColor="text-red-600"     href="/returns"   animated={animated} delay={120} size="lg" />
+        {/* ── Inventory Trend Chart (TOP) ── */}
+        <div className={`bg-white rounded-2xl border border-slate-100 shadow-sm px-5 pt-4 pb-3 mb-5 transition-all duration-500 ${animated ? "opacity-100 translate-y-0" : "opacity-0 translate-y-4"}`}
+          style={{ transitionDelay: "80ms" }}>
+          <div className="flex items-center gap-2 mb-3">
+            <BarChart2 className="w-4 h-4 text-slate-400" />
+            <h2 className="text-sm font-semibold text-slate-700">Inventory Trend</h2>
+            <span className="text-xs text-slate-300 ml-1">Last 45 days</span>
+          </div>
+          <InventoryTrendChart
+            data={inventoryTrend}
+            warehouses={trendWarehouses}
+            filterWh={trendFilterWh}
+            onFilterWh={setTrendFilterWh}
+          />
         </div>
-        {/* ── KPI Row 2: 재고 현황 ── */}
-        <div className="grid grid-cols-1 lg:grid-cols-3 gap-3 mb-6">
-          <KpiCard label="Total Locations"  value={totalLocations}  sub="Registered slots"               icon={MapPin}     accentColor="bg-blue-500"   numColor="text-blue-600"   href="/inventory" animated={animated} delay={180} size="sm" />
-          <KpiCard label="Total SKUs"       value={totalSKUs}       sub="Distinct products in warehouse" icon={Boxes}      accentColor="bg-purple-500" numColor="text-purple-600" href="/products"  animated={animated} delay={240} size="sm" />
-          <KpiCard label="Total Inventory"  value={totalInventory}  sub="Units currently in stock"       icon={TrendingUp} accentColor="bg-indigo-500" numColor="text-indigo-600" href="/inventory" animated={animated} delay={300} size="sm" />
+
+        {/* ── KPI Row: 6-card compact grid ── */}
+        <div className="grid grid-cols-2 lg:grid-cols-6 gap-3 mb-5">
+          <KpiCard label="Pending Receiving" value={pendingReceiving} sub="Inbound"          icon={PackageCheck} accentColor="bg-emerald-500" numColor="text-emerald-600" href="/receiving" animated={animated} delay={0}   size="sm" />
+          <KpiCard label="Pending Shipments" value={pendingShipments} sub="Dispatch"         icon={Truck}        accentColor="bg-amber-500"   numColor="text-amber-600"   href="/shipping"  animated={animated} delay={40}  size="sm" />
+          <KpiCard label="Returns"           value={returns}          sub="Needs review"      icon={RotateCcw}    accentColor="bg-red-500"     numColor="text-red-600"     href="/returns"   animated={animated} delay={80}  size="sm" />
+          <KpiCard label="Total Locations"   value={totalLocations}   sub="Slots"            icon={MapPin}       accentColor="bg-blue-500"    numColor="text-blue-600"    href="/locations" animated={animated} delay={120} size="sm" />
+          <KpiCard label="Total SKUs"        value={totalSKUs}        sub="Products"         icon={Boxes}        accentColor="bg-purple-500"  numColor="text-purple-600"  href="/products"  animated={animated} delay={160} size="sm" />
+          <KpiCard label="Total Inventory"   value={totalInventory}   sub="Units in stock"   icon={TrendingUp}   accentColor="bg-indigo-500"  numColor="text-indigo-600"  href="/inventory" animated={animated} delay={200} size="sm" />
         </div>
 
         {/* ── Analytics Row ── */}
@@ -539,7 +870,9 @@ export default function DashboardPage() {
             <div className="flex items-center gap-2 mb-4">
               <MapPin className="w-4 h-4 text-slate-400" />
               <h2 className="text-sm font-semibold text-slate-700">Locations</h2>
-              <span className="ml-auto text-xs text-slate-400">{locations.length.toLocaleString()} total</span>
+              <span className="ml-auto text-xs text-slate-400">
+                {locByType.reduce((s, d) => s + d.occupied, 0)}/{locations.length.toLocaleString()} occupied
+              </span>
             </div>
 
             {/* Tab switcher */}
@@ -564,19 +897,22 @@ export default function DashboardPage() {
 
             {locTab === "zone" && (
               <div className="space-y-2">
-                {locByZone.slice(0, 8).map(([zone, count], i) => {
-                  const pct = Math.round((count / maxZoneCount) * 100);
+                {locByZone.slice(0, 8).map(({ zone, total, occupied }, i) => {
+                  const rate = total > 0 ? Math.round((occupied / total) * 100) : 0;
+                  const barPct = Math.round((occupied / maxZoneOccupied) * 100);
                   return (
                     <div key={zone}>
                       <div className="flex items-center justify-between mb-1">
                         <span className="text-xs font-semibold text-slate-600">Zone {zone}</span>
-                        <span className="text-xs font-bold text-slate-700 tabular-nums">{count.toLocaleString()}</span>
+                        <span className="text-xs tabular-nums text-slate-500">
+                          {occupied}/{total} <span className="font-bold text-slate-700">{rate}%</span>
+                        </span>
                       </div>
                       <div className="w-full bg-slate-100 rounded-full h-2.5 overflow-hidden">
                         <div
                           className="h-2.5 rounded-full"
                           style={{
-                            width: barsVisible ? `${pct}%` : "0%",
+                            width: barsVisible ? `${barPct}%` : "0%",
                             background: "linear-gradient(90deg,#3b82f6,#6366f1)",
                             transition: `width 0.8s cubic-bezier(0.34,1.56,0.64,1) ${i * 60}ms`,
                           }}

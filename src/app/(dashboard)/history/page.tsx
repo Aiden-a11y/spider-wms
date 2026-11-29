@@ -66,6 +66,8 @@ export default function HistoryPage() {
   const [error, setError] = useState("");
   const [search, setSearch] = useState("");
   const [occupancyLookup, setOccupancyLookup] = useState<Map<string, string>>(() => new Map());
+  const [customerMap, setCustomerMap] = useState<Record<string, string>>({}); // code → name
+  const [searched, setSearched] = useState(false);
 
   function parseLocationArr(json: unknown): Record<string, unknown>[] {
     const j = json as Record<string, unknown>;
@@ -134,22 +136,46 @@ export default function HistoryPage() {
       .catch(() => {});
   }, [user]);
 
+  async function loadCustomerMap(whCode: string) {
+    try {
+      const r = await fetch(`/api/wms/combo/customer-by-warehouse/${whCode}`, {
+        headers: { Authorization: `Bearer ${user!.token}` },
+      });
+      const json = await r.json();
+      const arr: Record<string, unknown>[] = Array.isArray(json?.data) ? json.data : Array.isArray(json) ? json : [];
+      const map: Record<string, string> = {};
+      arr.forEach((c) => {
+        const code = String(c.code ?? c.customerCode ?? c.id ?? "");
+        const name = String(c.name ?? c.customerName ?? code);
+        if (code) map[code] = name;
+      });
+      setCustomerMap(map);
+    } catch {
+      setCustomerMap({});
+    }
+  }
+
   async function loadSnapshot() {
-    if (!supabase) { setError("Supabase environment variables not configured."); return; }
     setLoading(true);
     setError("");
     setRows([]);
-    setOccupancyLookup(await loadOccupancyLookup(warehouseCode));
+    setSearched(true);
+    const [occupancy] = await Promise.all([
+      loadOccupancyLookup(warehouseCode),
+      loadCustomerMap(warehouseCode),
+    ]);
+    setOccupancyLookup(occupancy);
 
-    const { data, error: err } = await supabase
-      .from("inventory_history")
-      .select("*")
-      .eq("captured_date", date)
-      .eq("warehouse_code", warehouseCode)
-      .order("location", { ascending: true });
-
-    if (err) setError(err.message);
-    else setRows(data ?? []);
+    try {
+      const res = await fetch(`/api/inventory-history?date=${encodeURIComponent(date)}&warehouseCode=${encodeURIComponent(warehouseCode)}`, {
+        headers: { Authorization: `Bearer ${user!.token}` },
+      });
+      const json = await res.json();
+      if (!res.ok) { setError(json.error ?? `HTTP ${res.status}`); }
+      else setRows((json.data ?? []) as SnapshotRow[]);
+    } catch (e) {
+      setError(String(e));
+    }
     setLoading(false);
   }
 
@@ -160,11 +186,15 @@ export default function HistoryPage() {
     setSaveStatus("Connecting…");
 
     try {
+      // Pass client-local date so snapshot is stored under the date the user sees
+      const localDate = new Date().toLocaleDateString("en-CA"); // YYYY-MM-DD in local tz
       const res = await fetch("/api/snapshot/run", {
         method: "POST",
         headers: {
           Authorization: `Bearer ${user!.token}`,
+          "Content-Type": "application/json",
         },
+        body: JSON.stringify({ date: localDate }),
       });
       if (!res.ok || !res.body) {
         const json = await res.json().catch(() => ({}));
@@ -225,7 +255,9 @@ export default function HistoryPage() {
       r.product_name?.toLowerCase().includes(q) ||
       r.location?.toLowerCase().includes(q) ||
       rowOccupancyInfo(r).toLowerCase().includes(q) ||
-      r.lot?.toLowerCase().includes(q)
+      r.lot?.toLowerCase().includes(q) ||
+      r.customer_code?.toLowerCase().includes(q) ||
+      (r.customer_code ? customerMap[r.customer_code] ?? "" : "").toLowerCase().includes(q)
     );
   }, [rows, search, occupancyLookup]);
 
@@ -235,6 +267,7 @@ export default function HistoryPage() {
     const { utils, writeFile } = await import("xlsx");
     const sheet = utils.json_to_sheet(filtered.map(r => ({
       Date: r.captured_date,
+      Customer: r.customer_code ? (customerMap[r.customer_code] ?? r.customer_code) : "",
       Location: r.location,
       occupancyInfo: rowOccupancyInfo(r),
       SKU: r.sku,
@@ -363,7 +396,7 @@ export default function HistoryPage() {
         </div>
       )}
 
-      {!loading && rows.length === 0 && !error && (
+      {!loading && rows.length === 0 && !error && !searched && (
         <div className="text-center py-20 text-slate-400">
           <Calendar className="w-10 h-10 mx-auto mb-3 opacity-40" />
           <p className="font-medium">Select a date and warehouse, then click Search</p>
@@ -371,11 +404,38 @@ export default function HistoryPage() {
         </div>
       )}
 
+      {!loading && rows.length === 0 && !error && searched && (() => {
+        const today = new Date().toLocaleDateString("en-CA", { timeZone: "America/Los_Angeles" });
+        const isToday = date === today;
+        return (
+          <div className={`rounded-xl border px-6 py-8 text-center mb-5 ${isToday ? "bg-amber-50 border-amber-200" : "bg-slate-50 border-slate-200"}`}>
+            <Calendar className={`w-10 h-10 mx-auto mb-3 opacity-50 ${isToday ? "text-amber-400" : "text-slate-400"}`} />
+            {isToday ? (
+              <>
+                <p className="font-semibold text-amber-700 text-sm">No snapshot saved yet for today</p>
+                <p className="text-amber-600 text-xs mt-1.5">
+                  Inventory snapshots are saved automatically every day at <b>4:00 PM PT</b>.
+                </p>
+                <p className="text-amber-500 text-xs mt-1">
+                  You can also trigger a manual save using the <b>Save Now</b> button above.
+                </p>
+              </>
+            ) : (
+              <>
+                <p className="font-medium text-slate-500 text-sm">No snapshot found for {date}</p>
+                <p className="text-slate-400 text-xs mt-1">No data was saved on this date, or it has been purged (snapshots older than 1 month are automatically deleted).</p>
+              </>
+            )}
+          </div>
+        );
+      })()}
+
       {filtered.length > 0 && (
         <div className="bg-white border border-slate-200 rounded-xl overflow-hidden">
           <table className="w-full text-xs">
             <thead>
               <tr className="bg-slate-50 border-b border-slate-200">
+                <th className="px-4 py-2.5 text-left text-slate-500 font-medium">Customer</th>
                 <th className="px-4 py-2.5 text-left text-slate-500 font-medium">Location</th>
                 <th className="px-4 py-2.5 text-left text-slate-500 font-medium">occupancyInfo</th>
                 <th className="px-4 py-2.5 text-left text-slate-500 font-medium">SKU</th>
@@ -389,6 +449,11 @@ export default function HistoryPage() {
             <tbody>
               {filtered.map((r) => (
                 <tr key={r.id} className="hover:bg-slate-50 border-b border-slate-100 last:border-0">
+                  <td className="px-4 py-2.5 text-slate-700 whitespace-nowrap">
+                    {r.customer_code
+                      ? <span title={r.customer_code}>{customerMap[r.customer_code] ?? r.customer_code}</span>
+                      : <span className="text-slate-300">—</span>}
+                  </td>
                   <td className="px-4 py-2.5 font-mono text-slate-600 whitespace-nowrap">{r.location}</td>
                   <td className="px-4 py-2.5 text-slate-500 whitespace-nowrap">{rowOccupancyInfo(r) || "-"}</td>
                   <td className="px-4 py-2.5">

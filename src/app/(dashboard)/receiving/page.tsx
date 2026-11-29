@@ -2,13 +2,14 @@
 
 import { useEffect, useState, useMemo } from "react";
 import { useAuth } from "@/contexts/auth-context";
-import { RefreshCw, AlertCircle, PackageCheck, X, Search, ArrowLeftRight, ChevronLeft, ChevronRight, CheckCircle2, ClipboardList, Save } from "lucide-react";
+import { RefreshCw, AlertCircle, PackageCheck, X, Search, ArrowLeftRight, ChevronLeft, ChevronRight, CheckCircle2, ClipboardList, Save, Download } from "lucide-react";
 import {
   type ReceivingInfo,
   CONTAINER_SIZES,
   emptyRecvInfo,
   hasRecvInfo,
 } from "@/lib/receiving-info";
+import { buildLocationOccupancyLookup, getLocationOccupancyInfo } from "@/lib/wms";
 
 type Row = Record<string, unknown>;
 
@@ -59,6 +60,9 @@ export default function ReceivingPage() {
   const [detail, setDetail] = useState<Row | null>(null);
   const [detailRaw, setDetailRaw] = useState<unknown>(null);
   const [detailLoading, setDetailLoading] = useState(false);
+  const [itemLocationMap, setItemLocationMap] = useState<Record<string, { locationCode: string; qty: number; occupancy: string }[]>>({});
+  const [locationOccupancyLookup, setLocationOccupancyLookup] = useState<Map<string, string>>(new Map());
+  const [expandedLocRows, setExpandedLocRows] = useState<Set<number>>(new Set());
   const [activeTab, setActiveTab] = useState<"info" | "items" | "docs" | "recvInfo" | "raw">("info");
   const [statusModal, setStatusModal] = useState(false);
   const [newStatus, setNewStatus] = useState("");
@@ -154,14 +158,29 @@ export default function ReceivingPage() {
     try {
       // fetch detail + items in parallel
       const warehouseCode = String(row.warehouseCode ?? "");
-      const customerCode = String(row.customerCode ?? "");
 
-      const [detailRes, itemsRes] = await Promise.all([
+      const [detailRes, itemsRes, locRes] = await Promise.all([
         fetch(`/api/wms/receiving/${code}`, { headers }),
         fetch(`/api/wms/receiving/items/${code}`, { headers }),
+        fetch("/api/wms/warehouse/location/list", {
+          method: "POST",
+          headers,
+          body: JSON.stringify({ page: 1, pageSize: 9999, warehouseCode, search: "", sortField: "WarehouseCode", sortDir: "asc" }),
+        }),
       ]);
       const detailJson = await detailRes.json();
       const itemsJson = await itemsRes.json().catch(() => null);
+      const locJson = await locRes.json().catch(() => null);
+
+      const locArr: Row[] = Array.isArray(locJson?.data?.list)
+        ? locJson.data.list
+        : Array.isArray(locJson?.data)
+        ? locJson.data
+        : Array.isArray(locJson)
+        ? locJson
+        : [];
+      const occLookup = buildLocationOccupancyLookup(locArr);
+      setLocationOccupancyLookup(occLookup);
 
       const d: Row = (detailJson?.data ?? detailJson) as Row;
       const itemList: Row[] = Array.isArray(itemsJson?.data?.items)
@@ -177,6 +196,34 @@ export default function ReceivingPage() {
       const merged = { ...d, _itemList: itemList };
       setDetailRaw({ detail: detailJson, items: itemsJson });
       setDetail(merged);
+
+      // Build assigned-location map from the order's putaway assignments
+      // (each assignment ties a receiving item to a specific bin location)
+      setExpandedLocRows(new Set());
+      const assignments: Row[] = Array.isArray(itemsJson?.data?.assignments)
+        ? itemsJson.data.assignments
+        : Array.isArray(itemsJson?.assignments)
+        ? itemsJson.assignments
+        : [];
+
+      const newLocMap: Record<string, { locationCode: string; qty: number; occupancy: string }[]> = {};
+      for (const a of assignments) {
+        const itemId = String(a.itemId ?? "");
+        if (!itemId) continue;
+        const locationCode = [a.zoneNm, a.aisleNm, a.bayNm, a.levelNm, a.positionNm]
+          .map((v) => String(v ?? "").padStart(2, "0"))
+          .join("-");
+        const qty = Number(a.qty ?? 0);
+        const occupancy = getLocationOccupancyInfo(occLookup, {
+          zoneNm: a.zoneNm,
+          aisleNm: a.aisleNm,
+          bayNm: a.bayNm,
+          levelNm: a.levelNm,
+          positionNm: a.positionNm,
+        });
+        (newLocMap[itemId] ??= []).push({ locationCode, qty, occupancy });
+      }
+      setItemLocationMap(newLocMap);
     } catch {
       setDetail(row);
       setDetailRaw(null);
@@ -189,6 +236,9 @@ export default function ReceivingPage() {
     setSelected(null);
     setDetail(null);
     setDetailRaw(null);
+    setItemLocationMap({});
+    setLocationOccupancyLookup(new Map());
+    setExpandedLocRows(new Set());
     setStatusModal(false);
     setNewStatus("");
     setCancelComment("");
@@ -221,10 +271,10 @@ export default function ReceivingPage() {
       setRecvInfo(saved);
 
       // 2) WMS comment sync — only for non-Complete orders
-      const orderStatus = String(d.status ?? "");
+      const orderStatus = String(detail?.status ?? "");
       if (orderStatus !== "DA") {
         const MARKER = "--- RECEIVING INFO ---";
-        const existingComment = String(d.comment ?? "").trim();
+        const existingComment = String(detail?.comment ?? "").trim();
         const markerIdx = existingComment.indexOf(MARKER);
         const cleanComment = markerIdx >= 0
           ? existingComment.slice(0, markerIdx).trim()
@@ -273,11 +323,9 @@ export default function ReceivingPage() {
         let synced = false;
         const { method, url } = candidates[0];
         const r = await fetch(url, { method, headers, body: JSON.stringify(wmsBody) });
-        const txt = await r.text();
-        console.log(`[WMS ${method} ${url}] → ${r.status}`, txt.slice(0, 400));
         synced = r.ok;
 
-        setRecvInfoMsg(synced ? "Saved & synced to WMS" : "Saved (WMS sync failed — check console)");
+        setRecvInfoMsg(synced ? "Saved & synced to WMS" : "Saved locally (WMS sync failed — please retry)");
       } else {
         setRecvInfoMsg("Saved (WMS sync skipped — order is Complete)");
       }
@@ -362,6 +410,138 @@ export default function ReceivingPage() {
     ? (d.documentList ?? d.documents) as Row[]
     : [];
 
+  // Locations where this receiving item's inventory was put away
+  function itemLocations(item: Row): { locationCode: string; qty: number; occupancy: string }[] {
+    const itemId = String(item.itemId ?? item.id ?? item.receiveItemId ?? "");
+    return itemLocationMap[itemId] ?? [];
+  }
+
+  function occupancyLabel(occupancy: string) {
+    const upper = occupancy.toUpperCase();
+    if (!upper) return "";
+    const isPicking = upper.includes("PICK");
+    const isStorage = upper.includes("STOR") || upper.includes("RESERVE");
+    return isPicking ? "Picking" : isStorage ? "Storage" : occupancy;
+  }
+
+  function occupancyBadge(occupancy: string) {
+    const upper = occupancy.toUpperCase();
+    if (!upper) return null;
+    const isPicking = upper.includes("PICK");
+    const isStorage = upper.includes("STOR") || upper.includes("RESERVE");
+    const colorClass = isPicking
+      ? "bg-emerald-100 text-emerald-700"
+      : isStorage
+      ? "bg-indigo-100 text-indigo-700"
+      : "bg-slate-100 text-slate-600";
+    return (
+      <span className={`text-[10px] font-semibold px-1.5 py-0.5 rounded ${colorClass}`}>
+        {occupancyLabel(occupancy)}
+      </span>
+    );
+  }
+
+  async function exportListToExcel() {
+    const ExcelJS = (await import("exceljs")).default;
+    const wb = new ExcelJS.Workbook();
+    const ws = wb.addWorksheet("Receiving");
+
+    ws.columns = [
+      { header: "Order Code",    key: "orderCode",    width: 24 },
+      { header: "Order No",      key: "orderNo",      width: 28 },
+      { header: "Warehouse",     key: "warehouse",    width: 10 },
+      { header: "Customer",      key: "customer",     width: 12 },
+      { header: "Customer Name", key: "customerName", width: 24 },
+      { header: "Order Date",    key: "orderDate",    width: 12 },
+      { header: "Status",        key: "status",       width: 8  },
+      { header: "Status Name",   key: "statusName",   width: 14 },
+      { header: "Recv Info",     key: "recvInfo",     width: 12 },
+    ];
+    ws.getRow(1).font = { bold: true };
+    ws.getRow(1).fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FFE2E8F0" } };
+
+    for (const row of filtered) {
+      const code = String(row.receiveOrderCode ?? row.orderCode ?? "");
+      const info = recvInfoMap[code];
+      const status = String(row.status ?? "");
+      const recvInfoLabel = hasRecvInfo(info) ? "Done" : status === "DA" ? "Missing" : "-";
+      ws.addRow({
+        orderCode:    code,
+        orderNo:      String(row.receiveOrderNo ?? row.orderNo ?? ""),
+        warehouse:    String(row.warehouseCode ?? ""),
+        customer:     String(row.customerCode ?? ""),
+        customerName: String(row.customerName ?? ""),
+        orderDate:    String(row.orderDate ?? ""),
+        status:       status,
+        statusName:   String(row.statusName ?? ""),
+        recvInfo:     recvInfoLabel,
+      });
+    }
+
+    const buf = await wb.xlsx.writeBuffer();
+    const blob = new Blob([buf], { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `Receiving_${new Date().toISOString().slice(0, 10)}.xlsx`;
+    a.click();
+    URL.revokeObjectURL(url);
+  }
+
+  async function exportItemsToExcel() {
+    const ExcelJS = (await import("exceljs")).default;
+    const wb = new ExcelJS.Workbook();
+    const ws = wb.addWorksheet("Products");
+
+    const headerRow = ["#", "SKU", "Product", "LOT", "Expire", "Order Qty", "Assigned", "Unassigned", "Location", "Qty", "Occupancy"];
+    ws.addRow(headerRow);
+    ws.getRow(1).font = { bold: true };
+    ws.columns = [
+      { width: 6 }, { width: 16 }, { width: 36 }, { width: 12 }, { width: 10 },
+      { width: 10 }, { width: 10 }, { width: 10 }, { width: 18 }, { width: 8 }, { width: 12 },
+    ];
+
+    items.forEach((item, i) => {
+      const locs = itemLocations(item);
+      const base = [
+        item.seq != null ? String(item.seq) : i + 1,
+        String(item.productSku ?? "-"),
+        String(item.productName ?? "-"),
+        String(item.lotNo ?? "-"),
+        String(item.expireDate ?? "-"),
+        Number(item.orderQty ?? 0),
+        Number(item.assignedQty ?? 0),
+        Number(item.unassignedQty ?? 0),
+      ];
+      if (locs.length === 0) {
+        ws.addRow([...base, "-", "-", "-"]);
+      } else {
+        for (const loc of locs) {
+          ws.addRow([...base, loc.locationCode, loc.qty, occupancyLabel(loc.occupancy) || "-"]);
+        }
+      }
+    });
+
+    const buf = await wb.xlsx.writeBuffer();
+    const blob = new Blob([buf], { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    const orderCode = String(d.receiveOrderCode ?? d.orderCode ?? "items");
+    const orderNo = String(d.receiveOrderNo ?? d.orderNo ?? "");
+    a.download = `Receiving_${orderCode}${orderNo ? `_${orderNo}` : ""}.xlsx`;
+    a.click();
+    URL.revokeObjectURL(url);
+  }
+
+  function toggleLocRow(i: number) {
+    setExpandedLocRows((prev) => {
+      const next = new Set(prev);
+      if (next.has(i)) next.delete(i); else next.add(i);
+      return next;
+    });
+  }
+
   return (
     <div className="p-8">
       <div className="flex items-center justify-between mb-6">
@@ -373,6 +553,11 @@ export default function ReceivingPage() {
           className="flex items-center gap-2 text-sm text-slate-600 hover:text-slate-900 border border-slate-200 rounded-lg px-3 py-2 hover:bg-slate-50 transition-colors">
           <RefreshCw className={`w-4 h-4 ${loading ? "animate-spin" : ""}`} />
           Refresh
+        </button>
+        <button onClick={exportListToExcel} disabled={filtered.length === 0}
+          className="flex items-center gap-2 text-sm text-slate-600 hover:text-slate-900 border border-slate-200 rounded-lg px-3 py-2 hover:bg-slate-50 transition-colors disabled:opacity-40">
+          <Download className="w-4 h-4" />
+          Excel
         </button>
       </div>
 
@@ -587,7 +772,7 @@ export default function ReceivingPage() {
       {selected && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-6">
           <div className="absolute inset-0 bg-black/50" onClick={closeDetail} />
-          <div className="relative w-full max-w-5xl bg-white shadow-2xl flex flex-col rounded-2xl overflow-hidden" style={{ height: "90vh" }}>
+          <div className="relative w-full max-w-7xl bg-white shadow-2xl flex flex-col rounded-2xl overflow-hidden" style={{ height: "90vh" }}>
             {/* Header */}
             <div className="flex items-center justify-between px-6 py-4 border-b border-slate-200">
               <h2 className="font-semibold text-slate-900 text-sm">
@@ -807,6 +992,16 @@ export default function ReceivingPage() {
                     {items.length === 0 ? (
                       <p className="text-slate-400 text-sm text-center py-10">No items data</p>
                     ) : (
+                      <div>
+                        <div className="flex justify-end mb-3">
+                          <button
+                            onClick={exportItemsToExcel}
+                            className="flex items-center gap-1.5 text-xs font-medium text-slate-600 hover:text-slate-900 border border-slate-200 rounded-lg px-3 py-1.5 hover:bg-slate-50 transition-colors"
+                          >
+                            <Download className="w-3.5 h-3.5" />
+                            Export
+                          </button>
+                        </div>
                       <div className="overflow-x-auto">
                         <table className="w-full text-xs">
                           <thead>
@@ -819,11 +1014,20 @@ export default function ReceivingPage() {
                               <th className="px-3 py-2 text-right text-slate-500 font-medium">Order Qty</th>
                               <th className="px-3 py-2 text-right text-slate-500 font-medium">Assigned</th>
                               <th className="px-3 py-2 text-right text-slate-500 font-medium">Unassigned</th>
+                              <th className="px-3 py-2 text-left text-slate-500 font-medium w-48">Location</th>
+                              <th className="px-3 py-2 text-left text-slate-500 font-medium w-28">Occupancy</th>
                             </tr>
                           </thead>
                           <tbody>
-                            {items.map((item, i) => (
-                              <tr key={i} className="border-b border-slate-100 hover:bg-slate-50">
+                            {items.map((item, i) => {
+                              const locs = itemLocations(item);
+                              const expanded = expandedLocRows.has(i);
+                              const COLLAPSED_COUNT = 3;
+                              const visibleLocs = expanded ? locs : locs.slice(0, COLLAPSED_COUNT);
+                              const hiddenCount = locs.length - visibleLocs.length;
+                              const extraRows = (hiddenCount > 0 ? 1 : 0) + (expanded && locs.length > COLLAPSED_COUNT ? 1 : 0);
+                              return (
+                              <tr key={i} className="border-b border-slate-100 hover:bg-slate-50 align-top">
                                 <td className="px-3 py-2 text-slate-400">{item.seq != null ? String(item.seq) : i + 1}</td>
                                 <td className="px-3 py-2 font-mono font-medium text-slate-900">{String(item.productSku ?? "-")}</td>
                                 <td className="px-3 py-2 text-slate-700 max-w-xs truncate">{String(item.productName ?? "-")}</td>
@@ -832,10 +1036,55 @@ export default function ReceivingPage() {
                                 <td className="px-3 py-2 text-right font-semibold">{String(item.orderQty ?? "-")}</td>
                                 <td className="px-3 py-2 text-right text-slate-500">{String(item.assignedQty ?? "-")}</td>
                                 <td className="px-3 py-2 text-right text-slate-500">{String(item.unassignedQty ?? "-")}</td>
+                                <td className="px-3 py-2 font-mono text-slate-600 w-48">
+                                  {locs.length === 0 ? (
+                                    "-"
+                                  ) : (
+                                    <div className="flex flex-col gap-0.5">
+                                      {visibleLocs.map((loc, li) => (
+                                        <span key={li}>{loc.locationCode} ({loc.qty})</span>
+                                      ))}
+                                      {hiddenCount > 0 && (
+                                        <button
+                                          onClick={() => toggleLocRow(i)}
+                                          className="text-blue-600 hover:underline text-left font-sans"
+                                        >
+                                          +{hiddenCount} more
+                                        </button>
+                                      )}
+                                      {expanded && locs.length > COLLAPSED_COUNT && (
+                                        <button
+                                          onClick={() => toggleLocRow(i)}
+                                          className="text-slate-400 hover:underline text-left font-sans"
+                                        >
+                                          Show less
+                                        </button>
+                                      )}
+                                    </div>
+                                  )}
+                                </td>
+                                <td className="px-3 py-2 w-28">
+                                  {locs.length === 0 ? (
+                                    "-"
+                                  ) : (
+                                    <div className="flex flex-col gap-0.5">
+                                      {visibleLocs.map((loc, li) => (
+                                        <span key={li} className="flex items-center h-[18px]">
+                                          {occupancyBadge(loc.occupancy) ?? <span className="text-slate-300">-</span>}
+                                        </span>
+                                      ))}
+                                      {Array.from({ length: extraRows }, (_, ei) => (
+                                        <span key={`pad-${ei}`} className="h-[18px]" />
+                                      ))}
+                                    </div>
+                                  )}
+                                </td>
                               </tr>
-                            ))}
+                              );
+                            })}
                           </tbody>
                         </table>
+                      </div>
                       </div>
                     )}
                   </div>
