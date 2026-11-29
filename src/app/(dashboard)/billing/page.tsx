@@ -114,10 +114,10 @@ const C = {
   border:      "FFAAAAAA",
 };
 
-// 7-column layout: No. | Category | Description | Rate | Unit | Qty | Amount
-const COL_WIDTHS_7 = [6, 20, 38, 14, 12, 10, 16];
-const NCOLS = 7;
-const LAST_COL_LETTER = "G";
+// 6-column layout: No. | Description | Rate | Unit | Qty | Amount
+const COL_WIDTHS_6 = [6, 38, 14, 12, 10, 16];
+const NCOLS = 6;
+const LAST_COL_LETTER = "F";
 
 function applyBorder(cell: ExcelJS.Cell, style: ExcelJS.BorderStyle = "thin") {
   const color = { argb: C.border };
@@ -141,7 +141,7 @@ function periodRange(period: string): string {
 
 /** Fill one ExcelJS worksheet with the styled invoice layout */
 function fillInvoiceSheet(ws: ExcelJS.Worksheet, invoice: BillingInvoice) {
-  ws.columns = COL_WIDTHS_7.map((w) => ({ width: w }));
+  ws.columns = COL_WIDTHS_6.map((w) => ({ width: w }));
 
   // ── Row 1: Company header ──
   const r1 = ws.addRow(["CTK USA, INC."]);
@@ -173,29 +173,37 @@ function fillInvoiceSheet(ws: ExcelJS.Worksheet, invoice: BillingInvoice) {
   c3.alignment = { vertical: "middle", horizontal: "center" };
   applyBorder(c3);
 
-  // ── Row 4: Column headers ──
-  const hdrRow = ws.addRow(["No.", "Category", "Description", "Rate", "Unit", "Qty", "Amount"]);
+  // ── Row 1 period dates in G1/H1 ──
+  const [spy, spm] = invoice.period.split("-").map(Number);
+  ws.getCell("G1").value = new Date(spy, spm - 1, 1);
+  ws.getCell("H1").value = new Date(spy, spm, 0);
+  ws.getCell("G1").numFmt = "m/d/yyyy";
+  ws.getCell("H1").numFmt = "m/d/yyyy";
+  ws.getColumn("G").width = 12;
+  ws.getColumn("H").width = 12;
+
+  // ── Row 4: Column headers (6 cols: No. | Description | Rate | Unit | Qty | Amount) ──
+  const hdrRow = ws.addRow(["No.", "Description", "Rate", "Unit", "Qty", "Amount"]);
   hdrRow.height = 18;
   hdrRow.eachCell((cell, col) => {
     cell.font = { bold: true, color: { argb: C.white }, size: 10 };
     cell.fill = { type: "pattern", pattern: "solid", fgColor: { argb: C.blue } };
     cell.alignment = {
       vertical: "middle",
-      horizontal: col <= 3 ? "center" : "right",
+      horizontal: col <= 2 ? "center" : "right",
     };
     applyBorder(cell, "medium");
   });
 
   // ── Category sections ──
   let lineNo = 1;
-  let sectionNo = 1;
 
   for (const cat of BILLING_CATEGORIES) {
     const catItems = invoice.lineItems.filter((l) => l.category === cat);
     if (catItems.length === 0) continue;
 
-    // Section header row (light blue, numbered)
-    const secRow = ws.addRow([`${sectionNo}. ${cat}`]);
+    // Section header row (ALL CAPS, no number)
+    const secRow = ws.addRow([cat.toUpperCase()]);
     secRow.height = 16;
     mergeRow(ws, secRow.number);
     const secCell = secRow.getCell(1);
@@ -203,16 +211,14 @@ function fillInvoiceSheet(ws: ExcelJS.Worksheet, invoice: BillingInvoice) {
     secCell.fill = { type: "pattern", pattern: "solid", fgColor: { argb: C.sectionBg } };
     secCell.alignment = { vertical: "middle", indent: 1 };
     applyBorder(secCell, "medium");
-    sectionNo++;
 
     // Data rows — all items including qty=0
     for (const item of catItems) {
       const amt = calcLineAmount(item);
       const rateDisplay = item.costPlus ? "cost+10%" : item.rate;
-      // Round qty to avoid floating-point noise, then pick format based on whether it's an integer
       const qtyVal = Math.round(item.qty * 100) / 100;
       const qtyFmt = Number.isInteger(qtyVal) ? "#,##0" : "#,##0.00";
-      const r = ws.addRow([lineNo, cat, item.description, rateDisplay, item.unit, qtyVal, amt]);
+      const r = ws.addRow([lineNo, item.description, rateDisplay, item.unit, qtyVal, amt]);
       r.height = 15;
 
       const isAlt = lineNo % 2 === 0;
@@ -222,42 +228,42 @@ function fillInvoiceSheet(ws: ExcelJS.Worksheet, invoice: BillingInvoice) {
           fgColor: { argb: item.qty === 0 ? C.subtotalBg : (isAlt ? C.rowAlt : C.white) },
         };
         cell.font = { size: 10, color: { argb: item.qty === 0 ? C.border : C.black } };
-        cell.alignment = { vertical: "middle", horizontal: col <= 3 ? "left" : "right" };
+        cell.alignment = { vertical: "middle", horizontal: col <= 2 ? "left" : "right" };
         applyBorder(cell);
       });
-      // Rate in teal
-      r.getCell(4).font = { size: 10, color: { argb: item.qty === 0 ? C.border : C.teal } };
-      if (!item.costPlus) r.getCell(4).numFmt = "$#,##0.00";
-      r.getCell(6).numFmt = qtyFmt;
-      r.getCell(7).numFmt = "$#,##0.00";
+      // Rate in teal (col 3)
+      r.getCell(3).font = { size: 10, color: { argb: item.qty === 0 ? C.border : C.teal } };
+      if (!item.costPlus) r.getCell(3).numFmt = "$#,##0.00";
+      r.getCell(5).numFmt = qtyFmt;
+      r.getCell(6).numFmt = "$#,##0.00";
       lineNo++;
     }
 
-    // Subtotal row (only non-zero items count toward subtotal)
+    // Subtotal row
     const sub = catItems.reduce((s, i) => s + calcLineAmount(i), 0);
-    const subRow = ws.addRow(["", "", "", "", "", "Subtotal", sub]);
+    const subRow = ws.addRow(["", "", "", "", "Subtotal", sub]);
     subRow.height = 15;
     subRow.eachCell((cell, col) => {
       cell.fill = { type: "pattern", pattern: "solid", fgColor: { argb: C.subtotalBg } };
-      cell.font = { bold: col >= 6, size: 10, color: { argb: C.black } };
+      cell.font = { bold: col >= 5, size: 10, color: { argb: C.black } };
       cell.alignment = { vertical: "middle", horizontal: "right" };
       applyBorder(cell);
     });
-    subRow.getCell(7).numFmt = "$#,##0.00";
+    subRow.getCell(6).numFmt = "$#,##0.00";
   }
 
   // ── Grand Total row ──
-  const totalRow = ws.addRow(["", "", "", "", "", "GRAND TOTAL", invoice.total]);
+  const totalRow = ws.addRow(["", "", "", "", "GRAND TOTAL", invoice.total]);
   totalRow.height = 22;
   totalRow.eachCell((cell, col) => {
     cell.fill = { type: "pattern", pattern: "solid", fgColor: { argb: C.greenBg } };
     applyBorder(cell, "medium");
-    if (col >= 6) {
+    if (col >= 5) {
       cell.font = { bold: true, size: 12, color: { argb: C.white } };
       cell.alignment = { vertical: "middle", horizontal: "right" };
     }
   });
-  totalRow.getCell(7).numFmt = "$#,##0.00";
+  totalRow.getCell(6).numFmt = "$#,##0.00";
 
   // ── Notes ──
   if (invoice.notes) {
@@ -1900,7 +1906,7 @@ function fillInvoiceSheetFormula(
   invoice: BillingInvoice,
   refs: DataSheetRefs
 ): InvoiceSheetMeta {
-  ws.columns = COL_WIDTHS_7.map((w) => ({ width: w }));
+  ws.columns = COL_WIDTHS_6.map((w) => ({ width: w }));
 
   // ── Row 1: Company header ──
   const r1 = ws.addRow(["CTK USA, INC."]);
@@ -1932,21 +1938,29 @@ function fillInvoiceSheetFormula(
   c3.alignment = { vertical: "middle", horizontal: "center" };
   applyBorder(c3);
 
-  // ── Row 4: Column headers ──
-  const hdrRow = ws.addRow(["No.", "Category", "Description", "Rate", "Unit", "Qty", "Amount"]);
+  // ── Row 1 period dates in G1/H1 ──
+  const [ispy, ispm] = invoice.period.split("-").map(Number);
+  ws.getCell("G1").value = new Date(ispy, ispm - 1, 1);
+  ws.getCell("H1").value = new Date(ispy, ispm, 0);
+  ws.getCell("G1").numFmt = "m/d/yyyy";
+  ws.getCell("H1").numFmt = "m/d/yyyy";
+  ws.getColumn("G").width = 12;
+  ws.getColumn("H").width = 12;
+
+  // ── Row 4: Column headers (6 cols: No. | Description | Rate | Unit | Qty | Amount) ──
+  const hdrRow = ws.addRow(["No.", "Description", "Rate", "Unit", "Qty", "Amount"]);
   hdrRow.height = 18;
   hdrRow.eachCell((cell, col) => {
     cell.font = { bold: true, color: { argb: C.white }, size: 10 };
     cell.fill = { type: "pattern", pattern: "solid", fgColor: { argb: C.blue } };
     cell.alignment = {
       vertical: "middle",
-      horizontal: col <= 3 ? "center" : "right",
+      horizontal: col <= 2 ? "center" : "right",
     };
     applyBorder(cell, "medium");
   });
 
   let lineNo = 1;
-  let sectionNo = 1;
   const itemRowNums: Record<string, number> = {};
   const catSubtotalRowNums: Record<string, number> = {};
 
@@ -1954,8 +1968,8 @@ function fillInvoiceSheetFormula(
     const catItems = invoice.lineItems.filter((l) => l.category === cat);
     if (catItems.length === 0) continue;
 
-    // Section header row
-    const secRow = ws.addRow([`${sectionNo}. ${cat}`]);
+    // Section header row (ALL CAPS, no number)
+    const secRow = ws.addRow([cat.toUpperCase()]);
     secRow.height = 16;
     mergeRow(ws, secRow.number);
     const secCell = secRow.getCell(1);
@@ -1963,7 +1977,6 @@ function fillInvoiceSheetFormula(
     secCell.fill = { type: "pattern", pattern: "solid", fgColor: { argb: C.sectionBg } };
     secCell.alignment = { vertical: "middle", indent: 1 };
     applyBorder(secCell, "medium");
-    sectionNo++;
 
     // Data rows
     for (const item of catItems) {
@@ -1973,11 +1986,11 @@ function fillInvoiceSheetFormula(
       const isQtyNum    = typeof qtyVal === "number";
       const qtyNumeric  = isQtyNum ? (qtyVal as number) : item.qty;
       const amt = item.costPlus
-        ? { formula: `=F${nextRow}*1.1`, result: item.qty * 1.1 }
-        : { formula: `=F${nextRow}*${item.rate}`, result: item.qty * item.rate };
+        ? { formula: `=E${nextRow}*1.1`, result: item.qty * 1.1 }
+        : { formula: `=E${nextRow}*${item.rate}`, result: item.qty * item.rate };
 
-      const r = ws.addRow([lineNo, cat, item.description, rateDisplay, item.unit, qtyVal, amt]);
-      itemRowNums[item.id] = r.number;  // track for Summary formulas
+      const r = ws.addRow([lineNo, item.description, rateDisplay, item.unit, qtyVal, amt]);
+      itemRowNums[item.id] = r.number;
       r.height = 15;
       const isAlt = lineNo % 2 === 0;
       r.eachCell((cell, col) => {
@@ -1986,13 +1999,13 @@ function fillInvoiceSheetFormula(
           fgColor: { argb: qtyNumeric === 0 ? C.subtotalBg : (isAlt ? C.rowAlt : C.white) },
         };
         cell.font = { size: 10, color: { argb: qtyNumeric === 0 ? C.border : C.black } };
-        cell.alignment = { vertical: "middle", horizontal: col <= 3 ? "left" : "right" };
+        cell.alignment = { vertical: "middle", horizontal: col <= 2 ? "left" : "right" };
         applyBorder(cell);
       });
-      r.getCell(4).font = { size: 10, color: { argb: qtyNumeric === 0 ? C.border : C.teal } };
-      if (!item.costPlus) r.getCell(4).numFmt = "$#,##0.00";
-      r.getCell(6).numFmt = Number.isInteger(qtyNumeric) ? "#,##0" : "#,##0.00";
-      r.getCell(7).numFmt = "$#,##0.00";
+      r.getCell(3).font = { size: 10, color: { argb: qtyNumeric === 0 ? C.border : C.teal } };
+      if (!item.costPlus) r.getCell(3).numFmt = "$#,##0.00";
+      r.getCell(5).numFmt = Number.isInteger(qtyNumeric) ? "#,##0" : "#,##0.00";
+      r.getCell(6).numFmt = "$#,##0.00";
       lineNo++;
     }
 
@@ -2000,37 +2013,37 @@ function fillInvoiceSheetFormula(
     const firstItemRow = itemRowNums[catItems[0].id];
     const lastItemRow  = itemRowNums[catItems[catItems.length - 1].id];
     const subFormula   = firstItemRow && lastItemRow
-      ? { formula: `=SUM(G${firstItemRow}:G${lastItemRow})`, result: catItems.reduce((s, i) => s + calcLineAmount(i), 0) }
+      ? { formula: `=SUM(F${firstItemRow}:F${lastItemRow})`, result: catItems.reduce((s, i) => s + calcLineAmount(i), 0) }
       : catItems.reduce((s, i) => s + calcLineAmount(i), 0);
-    const subRow = ws.addRow(["", "", "", "", "", "Subtotal", subFormula]);
+    const subRow = ws.addRow(["", "", "", "", "Subtotal", subFormula]);
     catSubtotalRowNums[cat] = subRow.number;
     subRow.height = 15;
     subRow.eachCell((cell, col) => {
       cell.fill = { type: "pattern", pattern: "solid", fgColor: { argb: C.subtotalBg } };
-      cell.font = { bold: col >= 6, size: 10, color: { argb: C.black } };
+      cell.font = { bold: col >= 5, size: 10, color: { argb: C.black } };
       cell.alignment = { vertical: "middle", horizontal: "right" };
       applyBorder(cell);
     });
-    subRow.getCell(7).numFmt = "$#,##0.00";
+    subRow.getCell(6).numFmt = "$#,##0.00";
   }
 
   // ── Grand Total row — formula summing all subtotals ──
-  const subtotalRefs = Object.values(catSubtotalRowNums).map(r => `G${r}`).join("+");
+  const subtotalRefs = Object.values(catSubtotalRowNums).map(r => `F${r}`).join("+");
   const gtFormula = subtotalRefs
     ? { formula: `=${subtotalRefs}`, result: invoice.total }
     : invoice.total;
-  const totalRow = ws.addRow(["", "", "", "", "", "GRAND TOTAL", gtFormula]);
+  const totalRow = ws.addRow(["", "", "", "", "GRAND TOTAL", gtFormula]);
   const totalRowNum = totalRow.number;
   totalRow.height = 22;
   totalRow.eachCell((cell, col) => {
     cell.fill = { type: "pattern", pattern: "solid", fgColor: { argb: C.greenBg } };
     applyBorder(cell, "medium");
-    if (col >= 6) {
+    if (col >= 5) {
       cell.font = { bold: true, size: 12, color: { argb: C.white } };
       cell.alignment = { vertical: "middle", horizontal: "right" };
     }
   });
-  totalRow.getCell(7).numFmt = "$#,##0.00";
+  totalRow.getCell(6).numFmt = "$#,##0.00";
 
   // ── Notes ──
   if (invoice.notes) {
