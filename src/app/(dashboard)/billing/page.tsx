@@ -904,7 +904,6 @@ async function exportInvoiceToExcel(invoice: BillingInvoice, source?: WmsSource 
   const wb = new ExcelJS.Workbook();
   const sheetName = (invoice.customerName || invoice.customer).slice(0, 31);
   fillInvoiceSheet(wb.addWorksheet(sheetName), invoice);
-  addQBOImportSheet(wb, [invoice], invoice.period);
   if (source) addRawDataSheets(wb, source);
   addOmSubsidySheet(wb);
   addRateTableSheet(wb);
@@ -1121,9 +1120,6 @@ async function exportAllToExcel(invoices: BillingInvoice[], period: string, sour
   const genR = ws.addRow([`Generated: ${new Date().toLocaleDateString("en-US")}`]);
   merge(genR.number);
   genR.getCell(1).font = { italic: true, size: 9, color: { argb: C.border } };
-
-  // ── QBO Import (after Summary) ──
-  addQBOImportSheet(wb, invoices, period);
 
   // ── One sheet per customer ──
   const usedNames = new Set<string>();
