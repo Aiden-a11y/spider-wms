@@ -116,10 +116,10 @@ const C = {
   border:      "FFAAAAAA",
 };
 
-// 7-column layout: No. | Category | Description | Rate | Unit | Qty | Amount
-const COL_WIDTHS_7 = [6, 20, 38, 14, 12, 10, 16];
-const NCOLS = 7;
-const LAST_COL_LETTER = "G";
+// 6-column layout: No. | Description | Rate | Unit | Qty | Amount
+const COL_WIDTHS_6 = [6, 38, 14, 12, 10, 16];
+const NCOLS = 6;
+const LAST_COL_LETTER = "F";
 
 function applyBorder(cell: ExcelJS.Cell, style: ExcelJS.BorderStyle = "thin") {
   const color = { argb: C.border };
@@ -143,7 +143,7 @@ function periodRange(period: string): string {
 
 /** Fill one ExcelJS worksheet with the styled invoice layout */
 function fillInvoiceSheet(ws: ExcelJS.Worksheet, invoice: BillingInvoice) {
-  ws.columns = COL_WIDTHS_7.map((w) => ({ width: w }));
+  ws.columns = COL_WIDTHS_6.map((w) => ({ width: w }));
 
   // ── Row 1: Company header ──
   const r1 = ws.addRow(["CTK USA, INC."]);
@@ -154,6 +154,14 @@ function fillInvoiceSheet(ws: ExcelJS.Worksheet, invoice: BillingInvoice) {
   c1.fill = { type: "pattern", pattern: "solid", fgColor: { argb: C.navy } };
   c1.alignment = { vertical: "middle", horizontal: "center" };
   applyBorder(c1, "medium");
+  // Period dates in G1/H1
+  const [py, pm] = invoice.period.split("-").map(Number);
+  ws.getCell("G1").value = new Date(py, pm - 1, 1);
+  ws.getCell("H1").value = new Date(py, pm, 0);
+  ws.getCell("G1").numFmt = "m/d/yyyy";
+  ws.getCell("H1").numFmt = "m/d/yyyy";
+  ws.getColumn("G").width = 12;
+  ws.getColumn("H").width = 12;
 
   // ── Row 2: Invoice for customer ──
   const r2 = ws.addRow([`Invoice for ${invoice.customerName || invoice.customer}`]);
@@ -176,21 +184,20 @@ function fillInvoiceSheet(ws: ExcelJS.Worksheet, invoice: BillingInvoice) {
   applyBorder(c3);
 
   // ── Row 4: Column headers ──
-  const hdrRow = ws.addRow(["No.", "Category", "Description", "Rate", "Unit", "Qty", "Amount"]);
+  const hdrRow = ws.addRow(["No.", "Description", "Rate", "Unit", "Qty", "Amount"]);
   hdrRow.height = 18;
   hdrRow.eachCell((cell, col) => {
     cell.font = { bold: true, color: { argb: C.white }, size: 10 };
     cell.fill = { type: "pattern", pattern: "solid", fgColor: { argb: C.blue } };
     cell.alignment = {
       vertical: "middle",
-      horizontal: col <= 3 ? "center" : "right",
+      horizontal: col <= 2 ? "center" : "right",
     };
     applyBorder(cell, "medium");
   });
 
   // ── Category sections ──
   let lineNo = 1;
-  let sectionNo = 1;
 
   for (const cat of BILLING_CATEGORIES) {
     const catItems = invoice.lineItems.filter(
@@ -198,8 +205,8 @@ function fillInvoiceSheet(ws: ExcelJS.Worksheet, invoice: BillingInvoice) {
     );
     if (catItems.length === 0) continue;
 
-    // Section header row (light blue, numbered)
-    const secRow = ws.addRow([`${sectionNo}. ${cat}`]);
+    // Section header row (light blue, ALL CAPS)
+    const secRow = ws.addRow([cat.toUpperCase()]);
     secRow.height = 16;
     mergeRow(ws, secRow.number);
     const secCell = secRow.getCell(1);
@@ -207,13 +214,12 @@ function fillInvoiceSheet(ws: ExcelJS.Worksheet, invoice: BillingInvoice) {
     secCell.fill = { type: "pattern", pattern: "solid", fgColor: { argb: C.sectionBg } };
     secCell.alignment = { vertical: "middle", indent: 1 };
     applyBorder(secCell, "medium");
-    sectionNo++;
 
     // Data rows — only non-zero qty
     for (const item of catItems) {
       const amt = calcLineAmount(item);
       const rateDisplay = item.costPlus ? "cost+10%" : item.rate;
-      const r = ws.addRow([lineNo, cat, item.description, rateDisplay, item.unit, item.qty, amt]);
+      const r = ws.addRow([lineNo, item.description, rateDisplay, item.unit, item.qty, amt]);
       r.height = 15;
 
       const isAlt = lineNo % 2 === 0;
@@ -223,42 +229,42 @@ function fillInvoiceSheet(ws: ExcelJS.Worksheet, invoice: BillingInvoice) {
           fgColor: { argb: isAlt ? C.rowAlt : C.white },
         };
         cell.font = { size: 10, color: { argb: C.black } };
-        cell.alignment = { vertical: "middle", horizontal: col <= 3 ? "left" : "right" };
+        cell.alignment = { vertical: "middle", horizontal: col <= 2 ? "left" : "right" };
         applyBorder(cell);
       });
-      // Rate in teal
-      r.getCell(4).font = { size: 10, color: { argb: C.teal } };
-      if (!item.costPlus) r.getCell(4).numFmt = "$#,##0.00";
-      r.getCell(6).numFmt = "#,##0.##";
-      r.getCell(7).numFmt = "$#,##0.00";
+      // Rate in teal (col 3)
+      r.getCell(3).font = { size: 10, color: { argb: C.teal } };
+      if (!item.costPlus) r.getCell(3).numFmt = "$#,##0.00";
+      r.getCell(5).numFmt = "#,##0.##";
+      r.getCell(6).numFmt = "$#,##0.00";
       lineNo++;
     }
 
     // Subtotal row
     const sub = catItems.reduce((s, i) => s + calcLineAmount(i), 0);
-    const subRow = ws.addRow(["", "", "", "", "", "Subtotal", sub]);
+    const subRow = ws.addRow(["", "", "", "", "Subtotal", sub]);
     subRow.height = 15;
     subRow.eachCell((cell, col) => {
       cell.fill = { type: "pattern", pattern: "solid", fgColor: { argb: C.subtotalBg } };
-      cell.font = { bold: col >= 6, size: 10, color: { argb: C.black } };
+      cell.font = { bold: col >= 5, size: 10, color: { argb: C.black } };
       cell.alignment = { vertical: "middle", horizontal: "right" };
       applyBorder(cell);
     });
-    subRow.getCell(7).numFmt = "$#,##0.00";
+    subRow.getCell(6).numFmt = "$#,##0.00";
   }
 
   // ── Grand Total row ──
-  const totalRow = ws.addRow(["", "", "", "", "", "GRAND TOTAL", invoice.total]);
+  const totalRow = ws.addRow(["", "", "", "", "GRAND TOTAL", invoice.total]);
   totalRow.height = 22;
   totalRow.eachCell((cell, col) => {
     cell.fill = { type: "pattern", pattern: "solid", fgColor: { argb: C.greenBg } };
     applyBorder(cell, "medium");
-    if (col >= 6) {
+    if (col >= 5) {
       cell.font = { bold: true, size: 12, color: { argb: C.white } };
       cell.alignment = { vertical: "middle", horizontal: "right" };
     }
   });
-  totalRow.getCell(7).numFmt = "$#,##0.00";
+  totalRow.getCell(6).numFmt = "$#,##0.00";
 
   // ── Notes ──
   if (invoice.notes) {
@@ -275,13 +281,14 @@ function fillInvoiceSheet(ws: ExcelJS.Worksheet, invoice: BillingInvoice) {
   genRow.getCell(1).font = { italic: true, size: 9, color: { argb: C.border } };
 }
 
-/** Add raw WMS data sheets to the workbook */
+/** Add raw WMS data sheets to the workbook (names match the existing invoice format) */
 function addRawDataSheets(wb: ExcelJS.Workbook, source: WmsSource) {
+  // Returns are included in the Inbound sheet (Type = RETN) in the existing format
+  const inboundAll = [...(source.receiving ?? []), ...(source.returns ?? [])];
   const sheets: { name: string; data: Record<string, unknown>[] }[] = [
-    { name: "Inbound Orders", data: source.receiving },
-    { name: "B2B Orders",     data: source.b2b },
-    { name: "B2C Orders",     data: source.b2c },
-    { name: "Returns",        data: source.returns },
+    { name: "Inbound",      data: inboundAll },
+    { name: "Outbound B2B", data: source.b2b },
+    { name: "Outbound B2C", data: source.b2c },
   ];
 
   for (const { name, data } of sheets) {
@@ -747,6 +754,138 @@ function addOmSubsidySheet(wb: ExcelJS.Workbook) {
   fn.getCell(1).font = { italic: true, size: 9, color: { argb: "FF888888" } };
 }
 
+// ── QBO Import ───────────────────────────────────────────────────────────────
+
+/** Maps billing line item IDs to QuickBooks Online Product/Service paths */
+const QBO_ITEM_MAP: Record<string, string> = {
+  inbound_carton:          "Warehousing:Inbound Receiving:INB - Carton",
+  inbound_pallet:          "Warehousing:Inbound Receiving:INB - Pallet",
+  inbound_20ft_palletized: "Warehousing:Inbound Receiving:INB - Container (20')",
+  inbound_40ft_palletized: "Warehousing:Inbound Receiving:INB - Container (40')",
+  inbound_40hc_palletized: "Warehousing:Inbound Receiving:INB - Container (40'HC)",
+  inbound_20ft_floor:      "Warehousing:Inbound Receiving:INB - Container (20')",
+  inbound_40ft_floor:      "Warehousing:Inbound Receiving:INB - Container (40')",
+  inbound_40hc_floor:      "Warehousing:Inbound Receiving:INB - Container (40'HC)",
+  inbound_labor:           "Warehousing:Inbound Receiving:INB - Labor",
+  storage_bin:             "Warehousing:Storage:STG - Bin",
+  storage_shelf:           "Warehousing:Storage:STG - Shelf (Large)",
+  storage_carton:          "Warehousing:Storage:STG - Carton",
+  storage_pallet_short:    "Warehousing:Storage:STG - Pallet (Half/Short)",
+  storage_pallet_regular:  "Warehousing:Storage:STG - Pallet (Regular)",
+  storage_pallet_tall:     "Warehousing:Storage:STG - Pallet (Tall)",
+  storage_open_floor:      "Warehousing:Storage:STG - Open Floor",
+  return_receiving:        "Warehousing:Inbound Receiving:INB - Return",
+  return_restock:          "Warehousing:Inbound Receiving:INB - Return",
+  return_disposal:         "Warehousing:Inbound Receiving:INB - Disposal",
+  b2c_order:               "Warehousing:Order Fulfillment:Order Fulfillment (B2C):B2C - Order Processing",
+  b2c_pick_piece:          "Warehousing:Order Fulfillment:Order Fulfillment (B2C):B2C - Picking",
+  b2c_fragile:             "Warehousing:Order Fulfillment:Order Fulfillment (B2C):B2C - Fragile Pack",
+  fulfillment_insert:      "Warehousing:Order Fulfillment:Order Fulfillment (B2C):B2C - Insert & Label",
+  fulfillment_label:       "Warehousing:Order Fulfillment:Order Fulfillment (B2C):B2C - Insert & Label",
+  b2b_order:               "Warehousing:Order Fulfillment:Order Fulfillment (B2B):B2B - Order Processing",
+  b2b_pick_piece:          "Warehousing:Order Fulfillment:Order Fulfillment (B2B):B2B - Picking (Piece)",
+  b2b_pick_carton:         "Warehousing:Order Fulfillment:Order Fulfillment (B2B):B2B - Picking (Carton)",
+  b2b_pick_pallet:         "Warehousing:Order Fulfillment:Order Fulfillment (B2B):B2B - Picking (Pallet)",
+  b2b_palletizing:         "Warehousing:Order Fulfillment:Order Fulfillment (B2B):B2B - Palletizing & Wrapping",
+  b2b_carton_packing:      "Warehousing:Order Fulfillment:Order Fulfillment (B2B):B2B - Packing",
+  b2b_label:               "Warehousing:Order Fulfillment:Order Fulfillment (B2B):B2B - Insert & Label",
+  b2b_insert:              "Warehousing:Order Fulfillment:Order Fulfillment (B2B):B2B - Insert & Label",
+};
+
+/** Add QBO Import sheet — matches QuickBooks Online invoice import format */
+function addQBOImportSheet(wb: ExcelJS.Workbook, invoices: BillingInvoice[], period: string) {
+  const ws = wb.addWorksheet("QBO Import");
+  ws.columns = [
+    { width: 16 }, // *InvoiceNo
+    { width: 22 }, // *Customer
+    { width: 14 }, // *InvoiceDate
+    { width: 14 }, // *DueDate
+    { width: 10 }, // Terms
+    { width: 10 }, // Location
+    { width: 50 }, // Memo
+    { width: 55 }, // Item(Product/Service)
+    { width: 50 }, // ItemDescription
+    { width: 14 }, // ItemQuantity
+    { width: 12 }, // ItemRate
+    { width: 14 }, // *ItemAmount
+    { width: 14 }, // Service Date
+    { width: 10 }, // Class
+  ];
+
+  // Header row
+  const cols = [
+    "*InvoiceNo", "*Customer", "*InvoiceDate", "*DueDate", "Terms",
+    "Location", "Memo", "Item(Product/Service)", "ItemDescription",
+    "ItemQuantity", "ItemRate", "*ItemAmount", "Service Date", "Class",
+  ];
+  const hdr = ws.addRow(cols);
+  hdr.height = 16;
+  hdr.eachCell((cell) => {
+    cell.font = { bold: true, size: 10, color: { argb: C.white } };
+    cell.fill = { type: "pattern", pattern: "solid", fgColor: { argb: C.blue } };
+    cell.alignment = { horizontal: "center", vertical: "middle" };
+    applyBorder(cell, "medium");
+  });
+
+  const [y, m] = period.split("-").map(Number);
+  const lastDay = new Date(y, m, 0).getDate();
+  const twoDigitYear = String(y).slice(-2);
+  const invoiceDate = new Date(y, m - 1, lastDay);
+  // Due date: Net 30
+  const dueDate = new Date(y, m - 1, lastDay + 30);
+  const memo = `Fulfillment & Storage ${String(m).padStart(2, "0")}/01/${y}-${String(m).padStart(2, "0")}/${lastDay}/${y}`;
+
+  let rowIdx = 0;
+  for (const inv of invoices) {
+    // Invoice number: Q + customer-prefix + month + lastDay + 2-digit year + F
+    const custPrefix = inv.customer.startsWith("FCO") ? "STL" : inv.customer.slice(0, 3).toUpperCase();
+    const invoiceNo = `Q${custPrefix}${m}${lastDay}${twoDigitYear}F`;
+    const customerName = inv.customerName || inv.customer;
+
+    for (const item of inv.lineItems) {
+      if (item.qty === 0 && !item.costPlus) continue;
+      const qboItem = QBO_ITEM_MAP[item.id];
+      if (!qboItem) continue;
+      const amount = calcLineAmount(item);
+
+      const r = ws.addRow([
+        invoiceNo,
+        customerName,
+        invoiceDate,
+        dueDate,
+        "Net 30",
+        null,
+        memo,
+        qboItem,
+        item.description,
+        item.costPlus ? null : item.qty,
+        item.costPlus ? null : item.rate,
+        amount,
+        invoiceDate,
+        "FCO",
+      ]);
+      r.height = 15;
+      const isAlt = rowIdx % 2 === 1;
+      r.eachCell((cell, col) => {
+        cell.fill = { type: "pattern", pattern: "solid", fgColor: { argb: isAlt ? C.rowAlt : C.white } };
+        cell.font = { size: 10 };
+        applyBorder(cell);
+        if (col === 3 || col === 4 || col === 13) {
+          cell.numFmt = "m/d/yyyy";
+          cell.alignment = { horizontal: "center" };
+        } else if (col === 10) {
+          cell.numFmt = "#,##0.##";
+          cell.alignment = { horizontal: "right" };
+        } else if (col === 11 || col === 12) {
+          cell.numFmt = "$#,##0.00";
+          cell.alignment = { horizontal: "right" };
+        }
+      });
+      rowIdx++;
+    }
+  }
+}
+
 async function downloadWorkbook(wb: ExcelJS.Workbook, filename: string) {
   const buf = await wb.xlsx.writeBuffer();
   const blob = new Blob([buf], {
@@ -760,14 +899,15 @@ async function downloadWorkbook(wb: ExcelJS.Workbook, filename: string) {
   URL.revokeObjectURL(url);
 }
 
-/** Export a single invoice — styled sheet + optional raw data tabs + Rate Table + OM Subsidy */
+/** Export a single invoice — styled sheet + QBO Import + optional raw data tabs + OM Subsidy + Rate Table */
 async function exportInvoiceToExcel(invoice: BillingInvoice, source?: WmsSource | null) {
   const wb = new ExcelJS.Workbook();
   const sheetName = (invoice.customerName || invoice.customer).slice(0, 31);
   fillInvoiceSheet(wb.addWorksheet(sheetName), invoice);
+  addQBOImportSheet(wb, [invoice], invoice.period);
   if (source) addRawDataSheets(wb, source);
-  addRateTableSheet(wb);
   addOmSubsidySheet(wb);
+  addRateTableSheet(wb);
   await downloadWorkbook(wb, `Invoice_${invoice.customer}_${invoice.period}.xlsx`);
 }
 
@@ -778,9 +918,9 @@ async function exportAllToExcel(invoices: BillingInvoice[], period: string, sour
 
   // ── Summary sheet — same styled layout as individual invoice, aggregated ──
   const ws = wb.addWorksheet("Summary");
-  ws.columns = COL_WIDTHS_7.map((w) => ({ width: w }));
+  ws.columns = COL_WIDTHS_6.map((w) => ({ width: w }));
 
-  // Helper: merge full row A–G
+  // Helper: merge full row A–F
   const merge = (rowNum: number) => ws.mergeCells(`A${rowNum}:${LAST_COL_LETTER}${rowNum}`);
 
   // ── Header rows ──
@@ -791,9 +931,18 @@ async function exportAllToExcel(invoices: BillingInvoice[], period: string, sour
     fill: { type: "pattern", pattern: "solid", fgColor: { argb: C.navy } },
     alignment: { vertical: "middle", horizontal: "center" },
   }); applyBorder(r1.getCell(1), "medium");
+  // Period dates in G1/H1
+  const [spy, spm] = period.split("-").map(Number);
+  ws.getCell("G1").value = new Date(spy, spm - 1, 1);
+  ws.getCell("H1").value = new Date(spy, spm, 0);
+  ws.getCell("G1").numFmt = "m/d/yyyy";
+  ws.getCell("H1").numFmt = "m/d/yyyy";
+  ws.getColumn("G").width = 12;
+  ws.getColumn("H").width = 12;
 
-  const customerNames = invoices.map(inv => inv.customerName || inv.customer).join(", ");
-  const r2 = ws.addRow([`Combined Invoice — ${customerNames}`]);
+  // Combined invoice title: "CODE - Name, CODE - Name, ..."
+  const combinedTitle = `Combined Invoice — ${invoices.map(inv => `${inv.customer} - ${inv.customerName || inv.customer}`).join(", ")}`;
+  const r2 = ws.addRow([combinedTitle]);
   r2.height = 20; merge(r2.number);
   Object.assign(r2.getCell(1), {
     font: { bold: true, size: 12, color: { argb: C.navy } },
@@ -809,13 +958,13 @@ async function exportAllToExcel(invoices: BillingInvoice[], period: string, sour
     alignment: { vertical: "middle", horizontal: "center" },
   }); applyBorder(r3.getCell(1));
 
-  // ── Column headers ──
-  const hdr = ws.addRow(["No.", "Category", "Description", "Rate", "Unit", "Qty", "Amount"]);
+  // ── Column headers (6 cols, no Category) ──
+  const hdr = ws.addRow(["No.", "Description", "Rate", "Unit", "Qty", "Amount"]);
   hdr.height = 18;
   hdr.eachCell((cell, col) => {
     cell.font = { bold: true, color: { argb: C.white }, size: 10 };
     cell.fill = { type: "pattern", pattern: "solid", fgColor: { argb: C.blue } };
-    cell.alignment = { vertical: "middle", horizontal: col <= 3 ? "center" : "right" };
+    cell.alignment = { vertical: "middle", horizontal: col <= 2 ? "center" : "right" };
     applyBorder(cell, "medium");
   });
 
@@ -834,7 +983,6 @@ async function exportAllToExcel(invoices: BillingInvoice[], period: string, sour
   }
 
   let lineNo = 1;
-  let sectionNo = 1;
   let grandTotal = 0;
 
   for (const cat of BILLING_CATEGORIES) {
@@ -843,15 +991,14 @@ async function exportAllToExcel(invoices: BillingInvoice[], period: string, sour
     );
     if (catItems.length === 0) continue;
 
-    // Section header
-    const sec = ws.addRow([`${sectionNo}. ${cat}`]);
+    // Section header (ALL CAPS, no number)
+    const sec = ws.addRow([cat.toUpperCase()]);
     sec.height = 16; merge(sec.number);
     Object.assign(sec.getCell(1), {
       font: { bold: true, size: 10, color: { argb: C.sectionFont } },
       fill: { type: "pattern", pattern: "solid", fgColor: { argb: C.sectionBg } },
       alignment: { vertical: "middle", indent: 1 },
     }); applyBorder(sec.getCell(1), "medium");
-    sectionNo++;
 
     let catTotal = 0;
     for (const item of catItems) {
@@ -862,7 +1009,8 @@ async function exportAllToExcel(invoices: BillingInvoice[], period: string, sour
       grandTotal += aggAmt;
 
       const r = ws.addRow([
-        lineNo, cat, item.description,
+        lineNo,
+        item.description,
         item.costPlus ? "cost+10%" : item.rate,
         item.unit, aggQty, aggAmt,
       ]);
@@ -871,40 +1019,40 @@ async function exportAllToExcel(invoices: BillingInvoice[], period: string, sour
       r.eachCell((cell, col) => {
         cell.fill = { type: "pattern", pattern: "solid", fgColor: { argb: isAlt ? C.rowAlt : C.white } };
         cell.font = { size: 10, color: { argb: C.black } };
-        cell.alignment = { vertical: "middle", horizontal: col <= 3 ? "left" : "right" };
+        cell.alignment = { vertical: "middle", horizontal: col <= 2 ? "left" : "right" };
         applyBorder(cell);
       });
-      r.getCell(4).font = { size: 10, color: { argb: C.teal } };
-      if (!item.costPlus) r.getCell(4).numFmt = "$#,##0.00";
-      r.getCell(6).numFmt = "#,##0.##";
-      r.getCell(7).numFmt = "$#,##0.00";
+      r.getCell(3).font = { size: 10, color: { argb: C.teal } };
+      if (!item.costPlus) r.getCell(3).numFmt = "$#,##0.00";
+      r.getCell(5).numFmt = "#,##0.##";
+      r.getCell(6).numFmt = "$#,##0.00";
       lineNo++;
     }
 
     // Subtotal
-    const sub = ws.addRow(["", "", "", "", "", "Subtotal", catTotal]);
+    const sub = ws.addRow(["", "", "", "", "Subtotal", catTotal]);
     sub.height = 15;
     sub.eachCell((cell, col) => {
       cell.fill = { type: "pattern", pattern: "solid", fgColor: { argb: C.subtotalBg } };
-      cell.font = { bold: col >= 6, size: 10, color: { argb: C.black } };
+      cell.font = { bold: col >= 5, size: 10, color: { argb: C.black } };
       cell.alignment = { vertical: "middle", horizontal: "right" };
       applyBorder(cell);
     });
-    sub.getCell(7).numFmt = "$#,##0.00";
+    sub.getCell(6).numFmt = "$#,##0.00";
   }
 
   // ── Grand Total ──
-  const gt = ws.addRow(["", "", "", "", "", "GRAND TOTAL", grandTotal]);
+  const gt = ws.addRow(["", "", "", "", "GRAND TOTAL", grandTotal]);
   gt.height = 22;
   gt.eachCell((cell, col) => {
     cell.fill = { type: "pattern", pattern: "solid", fgColor: { argb: C.greenBg } };
     applyBorder(cell, "medium");
-    if (col >= 6) {
+    if (col >= 5) {
       cell.font = { bold: true, size: 12, color: { argb: C.white } };
       cell.alignment = { vertical: "middle", horizontal: "right" };
     }
   });
-  gt.getCell(7).numFmt = "$#,##0.00";
+  gt.getCell(6).numFmt = "$#,##0.00";
 
   // ── Per-customer breakdown table ──
   ws.addRow([]);
@@ -974,6 +1122,9 @@ async function exportAllToExcel(invoices: BillingInvoice[], period: string, sour
   merge(genR.number);
   genR.getCell(1).font = { italic: true, size: 9, color: { argb: C.border } };
 
+  // ── QBO Import (after Summary) ──
+  addQBOImportSheet(wb, invoices, period);
+
   // ── One sheet per customer ──
   const usedNames = new Set<string>();
   for (const inv of invoices) {
@@ -983,10 +1134,10 @@ async function exportAllToExcel(invoices: BillingInvoice[], period: string, sour
     fillInvoiceSheet(wb.addWorksheet(name), inv);
   }
 
-  // ── Raw WMS data tabs ──
+  // ── Raw WMS data tabs (Inbound, Outbound B2B, Outbound B2C) ──
   if (source) addRawDataSheets(wb, source);
-  addRateTableSheet(wb);
   addOmSubsidySheet(wb);
+  addRateTableSheet(wb);
 
   await downloadWorkbook(wb, `Invoice_ALL_${period}.xlsx`);
 }
