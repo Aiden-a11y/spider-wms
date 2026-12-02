@@ -296,6 +296,88 @@ function OrderPanel({ title, todayOrders, yestOrders }: {
 }
 
 /* ─── page ─────────────────────────────────────────────────────── */
+async function exportOphUphExcel(clusters: B2CCluster[]) {
+  const ExcelJS = (await import("exceljs")).default;
+  const wb = new ExcelJS.Workbook();
+  const ws = wb.addWorksheet("OPH UPH");
+
+  const completed = clusters
+    .filter(c => c.completedAt)
+    .sort((a, b) => new Date(a.completedAt!).getTime() - new Date(b.completedAt!).getTime());
+
+  ws.columns = [
+    { key: "date",     width: 12 },
+    { key: "cluster",  width: 10 },
+    { key: "picker",   width: 16 },
+    { key: "start",    width: 20 },
+    { key: "end",      width: 20 },
+    { key: "duration", width: 14 },
+    { key: "orders",   width: 10 },
+    { key: "units",    width: 10 },
+    { key: "oph",      width: 10 },
+    { key: "uph",      width: 10 },
+  ];
+
+  const hdr = ws.addRow(["Date","Cluster #","Picker","Start","End","Duration (min)","Orders","Units","OPH","UPH"]);
+  hdr.font = { bold: true };
+  hdr.fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FF1E3A5F" } };
+  hdr.font = { bold: true, color: { argb: "FFB0C4D8" } };
+
+  // Group by date
+  const byDate: Record<string, typeof completed> = {};
+  for (const c of completed) {
+    const d = c.completedAt!.slice(0, 10);
+    (byDate[d] = byDate[d] ?? []).push(c);
+  }
+
+  for (const date of Object.keys(byDate).sort()) {
+    const dayClusters = byDate[date];
+    for (const c of dayClusters) {
+      const s = clusterStats(c);
+      const startFmt = new Date(c.createdAt).toLocaleString("en-US", { hour12: false });
+      const endFmt   = new Date(c.completedAt!).toLocaleString("en-US", { hour12: false });
+      ws.addRow([
+        date,
+        c.clusterNo != null ? `#${String(c.clusterNo).padStart(4, "0")}` : "",
+        c.completedBy ?? "",
+        startFmt,
+        endFmt,
+        s.min ?? "",
+        s.orders,
+        s.units,
+        s.oph ?? "",
+        s.uph ?? "",
+      ]);
+    }
+
+    // Daily summary row
+    const totalOrders = dayClusters.reduce((sum, c) => sum + clusterStats(c).orders, 0);
+    const totalUnits  = dayClusters.reduce((sum, c) => sum + clusterStats(c).units, 0);
+    const ophVals = dayClusters.map(c => clusterStats(c).oph).filter((v): v is number => v !== null);
+    const uphVals = dayClusters.map(c => clusterStats(c).uph).filter((v): v is number => v !== null);
+    const avgOph = ophVals.length ? Math.round(ophVals.reduce((a, b) => a + b, 0) / ophVals.length) : "";
+    const avgUph = uphVals.length ? Math.round(uphVals.reduce((a, b) => a + b, 0) / uphVals.length) : "";
+    const sumRow = ws.addRow([
+      date, `${dayClusters.length} runs`, "DAILY AVG", "", "", "",
+      totalOrders, totalUnits, avgOph, avgUph,
+    ]);
+    sumRow.font = { bold: true };
+    sumRow.fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FF0D2440" } };
+    sumRow.getCell(1).font = { bold: true, color: { argb: "FF60A5FA" } };
+  }
+
+  // Auto-fit: freeze header
+  ws.views = [{ state: "frozen", ySplit: 1 }];
+
+  const buf = await wb.xlsx.writeBuffer();
+  const url = URL.createObjectURL(new Blob([buf], { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" }));
+  const a   = document.createElement("a");
+  a.href = url;
+  a.download = `OPH_UPH_${new Date().toISOString().slice(0,10)}.xlsx`;
+  a.click();
+  URL.revokeObjectURL(url);
+}
+
 export default function KpiPage() {
   const { user, loading:authLoading } = useAuth();
   const router  = useRouter();
@@ -477,6 +559,12 @@ export default function KpiPage() {
             <span style={{ fontSize:13, color:LBL }}>Orders <strong style={{ color:"#fff", fontSize:16 }}>{totOrders}</strong></span>
             <span style={{ fontSize:13, color:LBL }}>Units <strong style={{ color:"#fff", fontSize:16 }}>{totUnits}</strong></span>
             {avgUph!==null && <span style={{ fontSize:14, fontWeight:800, color:uphColor(avgUph) }}>avg {avgUph} u/hr</span>}
+            <button
+              onClick={() => exportOphUphExcel(clusters)}
+              style={{ padding:"4px 10px", background:"#1e3a5f", border:`1px solid ${BRDR}`, color:LBL, cursor:"pointer", fontSize:12, fontWeight:700, letterSpacing:"0.04em" }}
+            >
+              ↓ OPH/UPH Excel
+            </button>
           </div>
           {todayC.length===0
             ? <div style={{ flex:1, display:"flex", alignItems:"center", justifyContent:"center" }}>
