@@ -116,7 +116,6 @@ const C = {
 
 // 6-column layout: No. | Description | Rate | Unit | Qty | Amount
 const COL_WIDTHS_6 = [6, 54, 14, 15, 12, 16];
-const NCOLS = 6;
 const LAST_COL_LETTER = "F";
 
 function applyBorder(cell: ExcelJS.Cell, style: ExcelJS.BorderStyle = "thin") {
@@ -2170,8 +2169,6 @@ function addGroupSummaryFormulaSheet(
 ): void {
   const ws = wb.addWorksheet("Summary");
 
-  // No. | Description | Rate | Unit | Qty | Amount  (6 cols — no Category col, shown as section headers)
-  const SCOLS = 6;
   const SLAST = "F";
   ws.columns = [
     { width: 5  },  // A — No.
