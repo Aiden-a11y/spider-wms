@@ -2,13 +2,18 @@
  * GET /api/inventory-history?date=2026-05-15&warehouseCode=STOO1
  *
  * Reads inventory_history using service-role key (bypasses RLS).
+ * Auth: user's WMS Bearer token, or `x-api-key: <INVENTORY_API_KEY>` (warehouse-3d-map).
  */
 import { NextRequest, NextResponse } from "next/server";
 import { createClient } from "@supabase/supabase-js";
+import { checkApiAuth } from "@/lib/api-auth";
 
 export const dynamic = "force-dynamic";
 
 export async function GET(req: NextRequest) {
+  const denied = await checkApiAuth(req, { allowApiKey: true });
+  if (denied) return denied;
+
   const { searchParams } = req.nextUrl;
   const date          = searchParams.get("date");
   const warehouseCode = searchParams.get("warehouseCode");

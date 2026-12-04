@@ -559,7 +559,7 @@ export default function DashboardPage() {
           method: "POST", headers,
           body: JSON.stringify({ pageSize: 9999 }),
         }),
-        fetch("/api/inventory-trend"),
+        fetch("/api/inventory-trend", { headers }),
       ]);
       const [d1, d3, d4, d5, dTrend] = await Promise.all([r1.json(), r3.json(), r4.json(), r5.json(), rTrend.json()]);
       setSummary((d1?.data ?? d1) as Row);

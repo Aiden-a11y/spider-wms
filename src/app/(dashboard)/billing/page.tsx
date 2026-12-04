@@ -115,7 +115,7 @@ const C = {
 };
 
 // 6-column layout: No. | Description | Rate | Unit | Qty | Amount
-const COL_WIDTHS_6 = [6, 38, 14, 12, 10, 16];
+const COL_WIDTHS_6 = [6, 54, 14, 15, 12, 16];
 const NCOLS = 6;
 const LAST_COL_LETTER = "F";
 
@@ -154,7 +154,7 @@ function fillInvoiceSheet(ws: ExcelJS.Worksheet, invoice: BillingInvoice) {
   applyBorder(c1, "medium");
 
   // ── Row 2: Invoice for customer ──
-  const r2 = ws.addRow([`Invoice for ${invoice.customerName || invoice.customer}`]);
+  const r2 = ws.addRow([`Invoice for ${invoice.customer} - ${invoice.customerName || invoice.customer}`]);
   r2.height = 20;
   mergeRow(ws, r2.number);
   const c2 = r2.getCell(1);
@@ -182,7 +182,7 @@ function fillInvoiceSheet(ws: ExcelJS.Worksheet, invoice: BillingInvoice) {
   ws.getColumn("G").width = 12;
   ws.getColumn("H").width = 12;
 
-  // ── Row 4: Column headers (6 cols: No. | Description | Rate | Unit | Qty | Amount) ──
+  // ── Row 4: Column headers ──
   const hdrRow = ws.addRow(["No.", "Description", "Rate", "Unit", "Qty", "Amount"]);
   hdrRow.height = 18;
   hdrRow.eachCell((cell, col) => {
@@ -197,12 +197,13 @@ function fillInvoiceSheet(ws: ExcelJS.Worksheet, invoice: BillingInvoice) {
 
   // ── Category sections ──
   let lineNo = 1;
+  let applicableSalesTotal = 0;
 
   for (const cat of BILLING_CATEGORIES) {
     const catItems = invoice.lineItems.filter((l) => l.category === cat);
     if (catItems.length === 0) continue;
 
-    // Section header row (ALL CAPS, no number)
+    // Section header row (ALL CAPS)
     const secRow = ws.addRow([cat.toUpperCase()]);
     secRow.height = 16;
     mergeRow(ws, secRow.number);
@@ -231,7 +232,6 @@ function fillInvoiceSheet(ws: ExcelJS.Worksheet, invoice: BillingInvoice) {
         cell.alignment = { vertical: "middle", horizontal: col <= 2 ? "left" : "right" };
         applyBorder(cell);
       });
-      // Rate in teal (col 3)
       r.getCell(3).font = { size: 10, color: { argb: item.qty === 0 ? C.border : C.teal } };
       if (!item.costPlus) r.getCell(3).numFmt = "$#,##0.00";
       r.getCell(5).numFmt = qtyFmt;
@@ -241,6 +241,7 @@ function fillInvoiceSheet(ws: ExcelJS.Worksheet, invoice: BillingInvoice) {
 
     // Subtotal row
     const sub = catItems.reduce((s, i) => s + calcLineAmount(i), 0);
+    applicableSalesTotal += sub;
     const subRow = ws.addRow(["", "", "", "", "Subtotal", sub]);
     subRow.height = 15;
     subRow.eachCell((cell, col) => {
@@ -264,6 +265,14 @@ function fillInvoiceSheet(ws: ExcelJS.Worksheet, invoice: BillingInvoice) {
     }
   });
   totalRow.getCell(6).numFmt = "$#,##0.00";
+
+  // ── Applicable Sales row ──
+  ws.addRow([]);
+  const appRow = ws.addRow(["", "Applicable Sales", "", "", "", applicableSalesTotal]);
+  appRow.height = 15;
+  appRow.getCell(2).font = { bold: true, size: 10, color: { argb: C.black } };
+  appRow.getCell(6).font = { size: 10, color: { argb: C.black } };
+  appRow.getCell(6).numFmt = "$#,##0.00";
 
   // ── Notes ──
   if (invoice.notes) {
@@ -1919,7 +1928,7 @@ function fillInvoiceSheetFormula(
   applyBorder(c1, "medium");
 
   // ── Row 2: Invoice for customer ──
-  const r2 = ws.addRow([`Invoice for ${invoice.customerName || invoice.customer}`]);
+  const r2 = ws.addRow([`Invoice for ${invoice.customer} - ${invoice.customerName || invoice.customer}`]);
   r2.height = 20;
   mergeRow(ws, r2.number);
   const c2 = r2.getCell(1);
@@ -1947,7 +1956,7 @@ function fillInvoiceSheetFormula(
   ws.getColumn("G").width = 12;
   ws.getColumn("H").width = 12;
 
-  // ── Row 4: Column headers (6 cols: No. | Description | Rate | Unit | Qty | Amount) ──
+  // ── Row 4: Column headers ──
   const hdrRow = ws.addRow(["No.", "Description", "Rate", "Unit", "Qty", "Amount"]);
   hdrRow.height = 18;
   hdrRow.eachCell((cell, col) => {
@@ -1963,12 +1972,13 @@ function fillInvoiceSheetFormula(
   let lineNo = 1;
   const itemRowNums: Record<string, number> = {};
   const catSubtotalRowNums: Record<string, number> = {};
+  let applicableSalesTotal = 0;
 
   for (const cat of BILLING_CATEGORIES) {
     const catItems = invoice.lineItems.filter((l) => l.category === cat);
     if (catItems.length === 0) continue;
 
-    // Section header row (ALL CAPS, no number)
+    // Section header row (ALL CAPS)
     const secRow = ws.addRow([cat.toUpperCase()]);
     secRow.height = 16;
     mergeRow(ws, secRow.number);
@@ -1985,6 +1995,7 @@ function fillInvoiceSheetFormula(
       const rateDisplay = item.costPlus ? "cost+10%" : item.rate;
       const isQtyNum    = typeof qtyVal === "number";
       const qtyNumeric  = isQtyNum ? (qtyVal as number) : item.qty;
+      // Qty is col E (5), Amount is col F (6)
       const amt = item.costPlus
         ? { formula: `=E${nextRow}*1.1`, result: item.qty * 1.1 }
         : { formula: `=E${nextRow}*${item.rate}`, result: item.qty * item.rate };
@@ -2009,12 +2020,14 @@ function fillInvoiceSheetFormula(
       lineNo++;
     }
 
-    // Subtotal row — formula summing all item Amount cells in this category
+    // Subtotal row — formula summing F column (Amount) for this category
     const firstItemRow = itemRowNums[catItems[0].id];
     const lastItemRow  = itemRowNums[catItems[catItems.length - 1].id];
+    const catSubtotalVal = catItems.reduce((s, i) => s + calcLineAmount(i), 0);
     const subFormula   = firstItemRow && lastItemRow
-      ? { formula: `=SUM(F${firstItemRow}:F${lastItemRow})`, result: catItems.reduce((s, i) => s + calcLineAmount(i), 0) }
-      : catItems.reduce((s, i) => s + calcLineAmount(i), 0);
+      ? { formula: `=SUM(F${firstItemRow}:F${lastItemRow})`, result: catSubtotalVal }
+      : catSubtotalVal;
+    applicableSalesTotal += catSubtotalVal;
     const subRow = ws.addRow(["", "", "", "", "Subtotal", subFormula]);
     catSubtotalRowNums[cat] = subRow.number;
     subRow.height = 15;
@@ -2044,6 +2057,14 @@ function fillInvoiceSheetFormula(
     }
   });
   totalRow.getCell(6).numFmt = "$#,##0.00";
+
+  // ── Applicable Sales row ──
+  ws.addRow([]);
+  const appRow = ws.addRow(["", "Applicable Sales", "", "", "", applicableSalesTotal]);
+  appRow.height = 15;
+  appRow.getCell(2).font = { bold: true, size: 10, color: { argb: C.black } };
+  appRow.getCell(6).font = { size: 10, color: { argb: C.black } };
+  appRow.getCell(6).numFmt = "$#,##0.00";
 
   // ── Notes ──
   if (invoice.notes) {
@@ -2181,7 +2202,7 @@ function addGroupSummaryFormulaSheet(
     alignment: { vertical: "middle", horizontal: "center" },
   }); applyBorder(r1.getCell(1), "medium");
 
-  const customerNames = invoices.map(inv => inv.customerName || inv.customer).join(", ");
+  const customerNames = invoices.map(inv => `${inv.customer} - ${inv.customerName || inv.customer}`).join(", ");
   const r2 = ws.addRow([`Combined Invoice — ${customerNames}`]);
   r2.height = 20; merge(r2.number);
   Object.assign(r2.getCell(1), {
@@ -2242,6 +2263,7 @@ function addGroupSummaryFormulaSheet(
 
   let lineNo = 1;
   const catSubtotalRows: number[] = [];
+  let totalCategorySubtotals = 0;
 
   // ── Category sections (combined across all customers) ──
   for (const cat of BILLING_CATEGORIES) {
@@ -2297,6 +2319,7 @@ function addGroupSummaryFormulaSheet(
     // Category subtotal
     const subVal = catItems.reduce((s, i) =>
       s + (i.costPlus ? i.totalQty * 1.1 : i.totalQty * i.rate), 0);
+    totalCategorySubtotals += subVal;
     const subFormula = catFirst > 0
       ? { formula: `=SUM(F${catFirst}:F${catLast})`, result: subVal }
       : subVal;
@@ -2411,6 +2434,22 @@ function addGroupSummaryFormulaSheet(
     }
   });
   gt.getCell(6).numFmt = "$#,##0.00";
+
+  // ── Applicable Sales row (categories + sublease, excluding OM Subsidy) ──
+  ws.addRow([]);
+  const applicableSalesTotal = totalCategorySubtotals + (slSubtotalRowNum > 0 ? subleaseTotal : 0);
+  const applicableSalesRefs = [
+    ...catSubtotalRows.map(r => `F${r}`),
+    ...(slSubtotalRowNum > 0 ? [`F${slSubtotalRowNum}`] : []),
+  ];
+  const appSalesVal = applicableSalesRefs.length > 0
+    ? { formula: `=SUM(${applicableSalesRefs.join(",")})`, result: applicableSalesTotal }
+    : applicableSalesTotal;
+  const appRow = ws.addRow(["", "Applicable Sales", "", "", "", appSalesVal]);
+  appRow.height = 15;
+  appRow.getCell(2).font = { bold: true, size: 10, color: { argb: C.black } };
+  appRow.getCell(6).font = { size: 10, color: { argb: C.black } };
+  appRow.getCell(6).numFmt = "$#,##0.00";
 
   ws.addRow([]);
   const genR = ws.addRow([`Generated: ${new Date().toLocaleDateString("en-US")}`]);

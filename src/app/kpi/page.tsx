@@ -349,7 +349,7 @@ export default function KpiPage() {
     setBusy(true);
     try {
       const [rTrend, ordB2B, ordB2C, rClusters] = await Promise.all([
-        fetch("/api/inventory-trend").then(r=>r.json()).catch(()=>null),
+        fetch("/api/inventory-trend", { headers }).then(r=>r.json()).catch(()=>null),
         loadOrders("b2b"),
         loadOrders("b2c"),
         fetch("/api/cluster").then(r=>r.json()).catch(()=>[]),
