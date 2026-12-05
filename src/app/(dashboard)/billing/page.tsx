@@ -2100,29 +2100,15 @@ async function exportInvoiceToExcel(
   const refs: DataSheetRefs = {};
 
   if (includeBreakdown) {
-    // Add detail sheets if source data is available
-    // Single-customer export: use "B2B", "Inbound", "B2C" as sheet names (no custCode prefix)
+    // Determine sheet names ahead of time so Invoice sheet can go first
     if (source) {
-      if (source.b2b.length > 0) {
-        const { sheetName: b2bSn } = addB2BDetailSheet(wb, custCode, source.b2b, orderEdits ?? {}, "B2B");
-        refs.b2bSheet = b2bSn;
-      }
-      if (source.receiving.length > 0) {
-        const { sheetName: ibSn, dataEndRow } = addInboundDetailSheet(wb, custCode, source.receiving, orderEdits ?? {}, "Inbound");
-        refs.inboundSheet = ibSn;
-        refs.inboundDataEndRow = dataEndRow;
-      }
-      if (source.b2c.length > 0) {
-        const { sheetName: b2cSn } = addB2CDetailSheet(wb, custCode, source.b2c, "B2C", orderEdits ?? {});
-        refs.b2cSheet = b2cSn;
-      }
+      if (source.b2b.length > 0)      refs.b2bSheet     = "Outbound B2B";
+      if (source.receiving.length > 0) refs.inboundSheet  = "Inbound";
+      if (source.b2c.length > 0)      refs.b2cSheet      = "Outbound B2C";
     }
-    if (storageRows && storageRows.length > 0) {
-      const { avgSheetName } = addInventoryDetailSheets(wb, storageRows, snapDate1, snapDate2, rawRows15, rawRowsLast);
-      refs.storageAvgSheet = avgSheetName;
-    }
+    if (storageRows && storageRows.length > 0) refs.storageAvgSheet = "StorageRaw_Avg";
 
-    // Invoice sheet: use formula version if we have data sheets, else styled static
+    // ── Sheet order: Invoice → Inbound → Outbound B2B → Outbound B2C → OM Subsidy → StorageRaw → Rate Table ──
     const sheetName = (invoice.customerName || invoice.customer).slice(0, 31);
     const hasRefs = Object.keys(refs).length > 0;
     let invoiceSheetRefs: InvoiceSheetRef[] | undefined;
@@ -2133,14 +2119,28 @@ async function exportInvoiceToExcel(
       fillInvoiceSheet(wb.addWorksheet(sheetName), invoice);
     }
 
-    addRateTableSheet(wb);
+    if (source) {
+      if (source.receiving.length > 0) {
+        const { dataEndRow } = addInboundDetailSheet(wb, custCode, source.receiving, orderEdits ?? {}, "Inbound");
+        refs.inboundDataEndRow = dataEndRow;
+      }
+      if (source.b2b.length > 0)  addB2BDetailSheet(wb, custCode, source.b2b, orderEdits ?? {}, "Outbound B2B");
+      if (source.b2c.length > 0)  addB2CDetailSheet(wb, custCode, source.b2c, "Outbound B2C", orderEdits ?? {});
+    }
+
     addOmSubsidySheet(wb, invoiceSheetRefs, omInputs);
+
+    if (storageRows && storageRows.length > 0) {
+      addInventoryDetailSheets(wb, storageRows, snapDate1, snapDate2, rawRows15, rawRowsLast);
+    }
+
+    addRateTableSheet(wb);
   } else {
     // Summary Only: static invoice sheet (no detail tabs, no formula refs)
     const sheetName = (invoice.customerName || invoice.customer).slice(0, 31);
     fillInvoiceSheet(wb.addWorksheet(sheetName), invoice);
-    addRateTableSheet(wb);
     addOmSubsidySheet(wb, undefined, omInputs);
+    addRateTableSheet(wb);
   }
 
   await downloadWorkbook(wb, `Invoice_${invoice.customer}_${invoice.period}.xlsx`);
