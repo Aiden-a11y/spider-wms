@@ -1540,8 +1540,9 @@ function addInventoryDetailSheets(
   const snap2Name = `${sheetPrefix}StorageRaw_${date2}`.slice(0, 31);
   const avgSheetName = `${sheetPrefix}StorageRaw_Avg`.slice(0, 31);
 
-  // Helper: add a snapshot sheet with totals row
+  // Helper: add a snapshot sheet with totals row (skips if name already exists)
   function addSnapSheet(name: string, colHeader: string, getQty: (r: StorageRow) => number) {
+    if (wb.getWorksheet(name)) return;
     const ws = wb.addWorksheet(name);
     ws.columns = [{ width: 24 }, { width: 14 }];
 
@@ -1593,7 +1594,8 @@ function addInventoryDetailSheets(
   addSnapSheet(snap1Name, date1, r => r.qty15);
   if (snap2Name !== snap1Name) addSnapSheet(snap2Name, date2, r => r.qtyLast);
 
-  // Storage_Avg: references snap sheets + total row
+  // StorageRaw_Avg: references snap sheets + total row
+  if (wb.getWorksheet(avgSheetName)) return { avgSheetName, snap1SheetName: snap1Name, snap2SheetName: snap2Name };
   const wsAvg = wb.addWorksheet(avgSheetName);
   wsAvg.columns = [{ width: 24 }, { width: 14 }, { width: 14 }, { width: 16 }];
 
