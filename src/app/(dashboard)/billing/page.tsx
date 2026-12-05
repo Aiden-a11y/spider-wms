@@ -265,13 +265,13 @@ function fillInvoiceSheet(ws: ExcelJS.Worksheet, invoice: BillingInvoice) {
   });
   totalRow.getCell(6).numFmt = "$#,##0.00";
 
-  // ── Applicable Sales row ──
+  // ── Applicable Sales row (col C = Rate column, matching reference format) ──
   ws.addRow([]);
-  const appRow = ws.addRow(["", "Applicable Sales", "", "", "", applicableSalesTotal]);
+  const appRow = ws.addRow(["", "Applicable Sales", applicableSalesTotal]);
   appRow.height = 15;
   appRow.getCell(2).font = { bold: true, size: 10, color: { argb: C.black } };
-  appRow.getCell(6).font = { size: 10, color: { argb: C.black } };
-  appRow.getCell(6).numFmt = "$#,##0.00";
+  appRow.getCell(3).font = { size: 10, color: { argb: C.black } };
+  appRow.getCell(3).numFmt = "$#,##0.00";
 
   // ── Notes ──
   if (invoice.notes) {
@@ -833,7 +833,7 @@ function addCombinedB2BSheet(
   wb: ExcelJS.Workbook,
   allData: { custCode: string; orders: Record<string, unknown>[]; orderEdits: Record<string, Record<string, number>> }[]
 ): { sheetName: string } {
-  const sheetName = "B2B";
+  const sheetName = "Outbound B2B";
   const ws = wb.addWorksheet(sheetName);
   ws.columns = [
     { width: 14 }, // A: Customer
@@ -1066,7 +1066,7 @@ function addCombinedB2CSheet(
   wb: ExcelJS.Workbook,
   allData: { custCode: string; orders: Record<string, unknown>[]; orderEdits: Record<string, Record<string, number>> }[]
 ): { sheetName: string } {
-  const sheetName = "B2C";
+  const sheetName = "Outbound B2C";
   const ws = wb.addWorksheet(sheetName);
   ws.columns = [
     { width: 14 }, // A: Customer
@@ -1536,9 +1536,9 @@ function addInventoryDetailSheets(
   sheetPrefix = ""   // e.g. "FCOKR_" to namespace per-customer sheets
 ): { avgSheetName: string; snap1SheetName: string; snap2SheetName: string } {
   // Truncate date labels to fit Excel 31-char sheet name limit
-  const snap1Name = `${sheetPrefix}Storage_${date1}`.slice(0, 31);
-  const snap2Name = `${sheetPrefix}Storage_${date2}`.slice(0, 31);
-  const avgSheetName = `${sheetPrefix}Storage_Avg`.slice(0, 31);
+  const snap1Name = `${sheetPrefix}StorageRaw_${date1}`.slice(0, 31);
+  const snap2Name = `${sheetPrefix}StorageRaw_${date2}`.slice(0, 31);
+  const avgSheetName = `${sheetPrefix}StorageRaw_Avg`.slice(0, 31);
 
   // Helper: add a snapshot sheet with totals row
   function addSnapSheet(name: string, colHeader: string, getQty: (r: StorageRow) => number) {
@@ -2059,11 +2059,11 @@ function fillInvoiceSheetFormula(
 
   // ── Applicable Sales row ──
   ws.addRow([]);
-  const appRow = ws.addRow(["", "Applicable Sales", "", "", "", applicableSalesTotal]);
+  const appRow = ws.addRow(["", "Applicable Sales", applicableSalesTotal]);
   appRow.height = 15;
   appRow.getCell(2).font = { bold: true, size: 10, color: { argb: C.black } };
-  appRow.getCell(6).font = { size: 10, color: { argb: C.black } };
-  appRow.getCell(6).numFmt = "$#,##0.00";
+  appRow.getCell(3).font = { size: 10, color: { argb: C.black } };
+  appRow.getCell(3).numFmt = "$#,##0.00";
 
   // ── Notes ──
   if (invoice.notes) {
@@ -2442,11 +2442,11 @@ function addGroupSummaryFormulaSheet(
   const appSalesVal = applicableSalesRefs.length > 0
     ? { formula: `=SUM(${applicableSalesRefs.join(",")})`, result: applicableSalesTotal }
     : applicableSalesTotal;
-  const appRow = ws.addRow(["", "Applicable Sales", "", "", "", appSalesVal]);
+  const appRow = ws.addRow(["", "Applicable Sales", appSalesVal]);
   appRow.height = 15;
   appRow.getCell(2).font = { bold: true, size: 10, color: { argb: C.black } };
-  appRow.getCell(6).font = { size: 10, color: { argb: C.black } };
-  appRow.getCell(6).numFmt = "$#,##0.00";
+  appRow.getCell(3).font = { size: 10, color: { argb: C.black } };
+  appRow.getCell(3).numFmt = "$#,##0.00";
 
   ws.addRow([]);
   const genR = ws.addRow([`Generated: ${new Date().toLocaleDateString("en-US")}`]);
@@ -2489,51 +2489,40 @@ async function exportAllToExcel(
     if (source.b2c.length > 0)       allB2CData.push({ custCode: code, orders: source.b2c, orderEdits: edits });
   }
 
-  // ── Add combined raw-data sheets ──
-  let combinedB2BSheet:      string | undefined;
-  let combinedInboundSheet:  string | undefined;
-  let combinedB2CSheet:      string | undefined;
-  let sharedStorageAvg:      string | undefined;
-
-  if (allB2BData.length > 0)      { const { sheetName } = addCombinedB2BSheet(wb, allB2BData);         combinedB2BSheet     = sheetName; }
-  if (allInboundData.length > 0)  { const { sheetName } = addCombinedInboundSheet(wb, allInboundData); combinedInboundSheet = sheetName; }
-  if (allB2CData.length > 0)      { const { sheetName } = addCombinedB2CSheet(wb, allB2CData);         combinedB2CSheet     = sheetName; }
-  if (storageRows && storageRows.length > 0) {
-    const { avgSheetName } = addInventoryDetailSheets(wb, storageRows, snapDate1, snapDate2, rawRows15, rawRowsLast);
-    sharedStorageAvg = avgSheetName;
-  }
+  // ── Determine which combined sheets will exist (names must be known before Summary) ──
+  const combinedB2BSheet:     string | undefined = allB2BData.length > 0     ? "Outbound B2B"   : undefined;
+  const combinedInboundSheet: string | undefined = allInboundData.length > 0 ? "Inbound"        : undefined;
+  const combinedB2CSheet:     string | undefined = allB2CData.length > 0     ? "Outbound B2C"   : undefined;
+  const sharedStorageAvg:     string | undefined = (storageRows && storageRows.length > 0) ? "StorageRaw_Avg" : undefined;
 
   // ── Per-customer SUMIF refs (all pointing to the combined sheets) ──
   const refsPerCust: Record<string, DataSheetRefs> = {};
   for (const inv of invoices) {
     const refs: DataSheetRefs = { filterCustomer: inv.customer };
-    if (combinedB2BSheet)     refs.b2bSheet      = combinedB2BSheet;
-    if (combinedInboundSheet) refs.inboundSheet   = combinedInboundSheet;
-    if (combinedB2CSheet)     refs.b2cSheet       = combinedB2CSheet;
+    if (combinedB2BSheet)     refs.b2bSheet       = combinedB2BSheet;
+    if (combinedInboundSheet) refs.inboundSheet    = combinedInboundSheet;
+    if (combinedB2CSheet)     refs.b2cSheet        = combinedB2CSheet;
     if (sharedStorageAvg)     refs.storageAvgSheet = sharedStorageAvg;
     refsPerCust[inv.customer] = refs;
   }
 
-  // ── Summary sheet — per-customer sections, qty via SUMIF on combined sheets ──
+  // ── Sheet order matching reference: Summary → Inbound → B2B → B2C → OM Subsidy → StorageRaw → Rate Table ──
   addGroupSummaryFormulaSheet(
     wb, invoices, period, refsPerCust,
     omSubsidy ?? 0, subleaseTotal ?? 0, subleaseBreakdown
   );
 
-  // ── "With Breakdown": add one invoice tab per customer ──
-  if (includeBreakdown) {
-    const usedNames = new Set<string>();
-    for (const inv of invoices) {
-      const refs = refsPerCust[inv.customer] ?? {};
-      let name = (inv.customerName || inv.customer).slice(0, 28);
-      if (usedNames.has(name)) name = `${name.slice(0, 24)}_${inv.customer.slice(-3)}`;
-      usedNames.add(name);
-      fillInvoiceSheetFormula(wb.addWorksheet(name), inv, refs);
-    }
+  if (allInboundData.length > 0)  { addCombinedInboundSheet(wb, allInboundData); }
+  if (allB2BData.length > 0)      { addCombinedB2BSheet(wb, allB2BData); }
+  if (allB2CData.length > 0)      { addCombinedB2CSheet(wb, allB2CData); }
+
+  addOmSubsidySheet(wb, undefined, omInputs);
+
+  if (storageRows && storageRows.length > 0) {
+    addInventoryDetailSheets(wb, storageRows, snapDate1, snapDate2, rawRows15, rawRowsLast);
   }
 
   addRateTableSheet(wb);
-  addOmSubsidySheet(wb, undefined, omInputs);
   await downloadWorkbook(wb, `Invoice_ALL_${period}.xlsx`);
 }
 
