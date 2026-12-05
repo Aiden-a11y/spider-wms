@@ -1442,7 +1442,6 @@ function addStorageRawSheet(
   rawRows: StorageRawRow[]
 ): string {
   const name = `StorageRaw_${date}`.slice(0, 31);
-  if (wb.worksheets.some(w => w.name === name)) return name;
   const ws = wb.addWorksheet(name);
   // 11 columns: # | Customer | Warehouse | Location | Type | SKU | Product Name | Qty | Avail Qty | Lot | Expire Date
   ws.columns = [
@@ -1535,11 +1534,10 @@ function addInventoryDetailSheets(
   rawRows15?: StorageRawRow[],
   rawRowsLast?: StorageRawRow[],
   sheetPrefix = ""   // e.g. "FCOKR_" to namespace per-customer sheets
-): { avgSheetName: string; snap1SheetName: string; snap2SheetName: string } {
+): { snap1SheetName: string; snap2SheetName: string } {
   // Truncate date labels to fit Excel 31-char sheet name limit
-  const snap1Name = `${sheetPrefix}StorageRaw_${date1}`.slice(0, 31);
-  const snap2Name = `${sheetPrefix}StorageRaw_${date2}`.slice(0, 31);
-  const avgSheetName = `${sheetPrefix}StorageRaw_Avg`.slice(0, 31);
+  const snap1Name = `${sheetPrefix}Storage_${date1}`.slice(0, 31);
+  const snap2Name = `${sheetPrefix}Storage_${date2}`.slice(0, 31);
 
   // Helper: add a snapshot sheet with totals row (skips if name already exists)
   function addSnapSheet(name: string, colHeader: string, getQty: (r: StorageRow) => number) {
@@ -1595,111 +1593,11 @@ function addInventoryDetailSheets(
   addSnapSheet(snap1Name, date1, r => r.qty15);
   if (snap2Name !== snap1Name) addSnapSheet(snap2Name, date2, r => r.qtyLast);
 
-  // StorageRaw_Avg: references snap sheets + total row
-  if (wb.worksheets.some(ws => ws.name === avgSheetName)) return { avgSheetName, snap1SheetName: snap1Name, snap2SheetName: snap2Name };
-  const wsAvg = wb.addWorksheet(avgSheetName);
-  wsAvg.columns = [{ width: 24 }, { width: 14 }, { width: 14 }, { width: 16 }];
-
-  const dateHdr = wsAvg.addRow([`${date1}  vs  ${date2}`]);
-  dateHdr.height = 14;
-  wsAvg.mergeCells(`A${dateHdr.number}:D${dateHdr.number}`);
-  dateHdr.getCell(1).font = { bold: true, size: 10, color: { argb: C.navy } };
-  dateHdr.getCell(1).alignment = { horizontal: "center" };
-
-  const hdrAvg = wsAvg.addRow(["Location Type", date1, date2, "Average (Billed)"]);
-  hdrAvg.height = 16;
-  hdrAvg.eachCell((cell) => {
-    cell.font = { bold: true, color: { argb: C.white }, size: 10 };
-    cell.fill = { type: "pattern", pattern: "solid", fgColor: { argb: C.blue } };
-    cell.alignment = { vertical: "middle", horizontal: "center" };
-    applyBorder(cell, "medium");
-  });
-
-  STORAGE_TEMPLATE_ROWS.forEach((tmpl, i) => {
-    const dataRow = i + 3; // row 1 = date label, row 2 = col hdr, row 3 = first data
-    const found   = storageRows.find(r => r.key === tmpl.key);
-    const qty15   = found?.qty15   ?? 0;
-    const qtyLast = found?.qtyLast ?? 0;
-    const avg     = found?.avg     ?? 0;
-    const r = wsAvg.addRow([
-      tmpl.label,
-      { formula: `='${snap1Name}'!B${dataRow}`, result: qty15 },
-      { formula: `='${snap2Name}'!B${dataRow}`, result: qtyLast },
-      { formula: `=AVERAGE(B${dataRow},C${dataRow})`, result: avg },
-    ]);
-    r.height = 15;
-    r.eachCell((cell, col) => {
-      cell.fill = { type: "pattern", pattern: "solid", fgColor: { argb: i % 2 === 0 ? C.white : C.rowAlt } };
-      cell.font = { size: 10, color: { argb: (qty15 === 0 && qtyLast === 0) ? C.border : C.black } };
-      cell.alignment = { vertical: "middle", horizontal: col === 1 ? "left" : "right" };
-      applyBorder(cell);
-    });
-    [2, 3, 4].forEach(c => { wsAvg.getRow(r.number).getCell(c).numFmt = "#,##0.00"; });
-  });
-
-  // Avg total row
-  const totRowNum = STORAGE_TEMPLATE_ROWS.length + 3;
-  const snap1TotRow = STORAGE_TEMPLATE_ROWS.length + 3; // same offset in snap sheets (1 date hdr + 1 col hdr + 7 data)
-  const totAvg = wsAvg.addRow([
-    "TOTAL",
-    { formula: `='${snap1Name}'!B${snap1TotRow}`, result: storageRows.reduce((s, r) => s + r.qty15, 0) },
-    { formula: `='${snap2Name}'!B${snap1TotRow}`, result: storageRows.reduce((s, r) => s + r.qtyLast, 0) },
-    { formula: `=AVERAGE(B${totRowNum},C${totRowNum})`, result: storageRows.reduce((s, r) => s + r.avg, 0) },
-  ]);
-  totAvg.height = 16;
-  totAvg.eachCell((cell, col) => {
-    cell.fill = { type: "pattern", pattern: "solid", fgColor: { argb: C.subtotalBg } };
-    cell.font = { bold: true, size: 10 };
-    cell.alignment = { vertical: "middle", horizontal: col === 1 ? "left" : "right" };
-    applyBorder(cell, "medium");
-  });
-  [2, 3, 4].forEach(c => { wsAvg.getRow(totAvg.number).getCell(c).numFmt = "#,##0.00"; });
-
-  // ── BILLED SUMMARY section (quick-reference at bottom of Storage_Avg) ──
-  wsAvg.addRow([]); // blank row
-
-  const summaryHdr = wsAvg.addRow(["BILLED SUMMARY"]);
-  summaryHdr.height = 16;
-  wsAvg.mergeCells(`A${summaryHdr.number}:D${summaryHdr.number}`);
-  Object.assign(summaryHdr.getCell(1), {
-    font: { bold: true, size: 11, color: { argb: C.white } },
-    fill: { type: "pattern", pattern: "solid", fgColor: { argb: C.navy } },
-    alignment: { horizontal: "center", vertical: "middle" },
-  });
-  applyBorder(summaryHdr.getCell(1), "medium");
-
-  // Sub-header
-  const summaryColHdr = wsAvg.addRow(["Location Type", "", "", "Average (Billed)"]);
-  summaryColHdr.height = 15;
-  wsAvg.mergeCells(`A${summaryColHdr.number}:C${summaryColHdr.number}`);
-  summaryColHdr.eachCell({ includeEmpty: true }, (cell) => {
-    cell.font = { bold: true, color: { argb: C.white }, size: 10 };
-    cell.fill = { type: "pattern", pattern: "solid", fgColor: { argb: C.blue } };
-    cell.alignment = { vertical: "middle", horizontal: "center" };
-    applyBorder(cell, "medium");
-  });
-
-  STORAGE_TEMPLATE_ROWS.forEach((tmpl, i) => {
-    const found = storageRows.find(r => r.key === tmpl.key);
-    const avg   = found?.avg ?? 0;
-    const dataRow = i + 3; // matching row in the main section above
-    const r = wsAvg.addRow([tmpl.label, "", "", { formula: `=AVERAGE(B${dataRow},C${dataRow})`, result: avg }]);
-    r.height = 14;
-    wsAvg.mergeCells(`A${r.number}:C${r.number}`);
-    r.eachCell({ includeEmpty: true }, (cell, col) => {
-      cell.fill = { type: "pattern", pattern: "solid", fgColor: { argb: i % 2 === 0 ? C.white : C.rowAlt } };
-      cell.font = { bold: col === 4, size: 10, color: { argb: avg === 0 ? C.border : (col === 4 ? C.teal : C.black) } };
-      cell.alignment = { vertical: "middle", horizontal: col === 1 ? "left" : "right" };
-      applyBorder(cell);
-    });
-    wsAvg.getRow(r.number).getCell(4).numFmt = "#,##0.00";
-  });
-
-  // ── Raw inventory evidence sheets (all customers combined, 3 sheets: 15th / Last / Avg summary) ──
+  // Raw inventory evidence sheets
   if (rawRows15   && rawRows15.length   > 0) addStorageRawSheet(wb, date1, rawRows15);
   if (rawRowsLast && rawRowsLast.length > 0) addStorageRawSheet(wb, date2, rawRowsLast);
 
-  return { avgSheetName, snap1SheetName: snap1Name, snap2SheetName: snap2Name };
+  return { snap1SheetName: snap1Name, snap2SheetName: snap2Name };
 }
 
 /** Sheet-name refs for formula generation */
@@ -1708,7 +1606,8 @@ type DataSheetRefs = {
   inboundSheet?: string;
   inboundDataEndRow?: number; // last data row (excl. total row) so SUM doesn't double-count
   b2cSheet?: string;
-  storageAvgSheet?: string;
+  snap1Sheet?: string;
+  snap2Sheet?: string;
   /** When set, use SUMIF/COUNTIF to filter rows for this customer in combined sheets */
   filterCustomer?: string;
   /** When true, SUM entire column from combined sheets (all customers — no filter) */
@@ -1725,7 +1624,8 @@ function getQtyFormula(
   const ib = refs.inboundSheet;
   const ibEnd = refs.inboundDataEndRow ?? 9999; // stop before TOTAL row
   const c = refs.b2cSheet;
-  const s = refs.storageAvgSheet;
+  const s1 = refs.snap1Sheet;
+  const s2 = refs.snap2Sheet ?? refs.snap1Sheet;
   const cust = refs.filterCustomer; // when set, use SUMIF/COUNTIF for combined sheets
 
   if (cust) {
@@ -1885,7 +1785,7 @@ function getQtyFormula(
     if (itemId === "fulfillment_insert" && c) return { formula: `=SUM('${c}'!H2:H9999)`, result: fallbackQty };
   }
 
-  // Storage → Storage_Avg!D{row} (rows 3–9: row 1=date label, row 2=col header, rows 3+ = data)
+  // Storage → average of two snap sheets (rows 3–9: row 1=date label, row 2=col header, rows 3+ = data, col B=Qty)
   const storageRowMap: Record<string, number> = {
     storage_bin:            3,
     storage_shelf:          4,
@@ -1895,9 +1795,12 @@ function getQtyFormula(
     storage_pallet_tall:    8,
     storage_open_floor:     9,
   };
-  if (storageRowMap[itemId] !== undefined && s) {
+  if (storageRowMap[itemId] !== undefined && s1) {
     const row = storageRowMap[itemId];
-    return { formula: `='${s}'!D${row}`, result: fallbackQty };
+    if (s2 && s2 !== s1) {
+      return { formula: `=AVERAGE('${s1}'!B${row},'${s2}'!B${row})`, result: fallbackQty };
+    }
+    return { formula: `='${s1}'!B${row}`, result: fallbackQty };
   }
   return fallbackQty;
 }
@@ -2109,7 +2012,10 @@ async function exportInvoiceToExcel(
       if (source.receiving.length > 0) refs.inboundSheet  = "Inbound";
       if (source.b2c.length > 0)      refs.b2cSheet      = "Outbound B2C";
     }
-    if (storageRows && storageRows.length > 0) refs.storageAvgSheet = "StorageRaw_Avg";
+    if (storageRows && storageRows.length > 0 && snapDate1) {
+      refs.snap1Sheet = `Storage_${snapDate1}`.slice(0, 31);
+      refs.snap2Sheet = `Storage_${snapDate2 || snapDate1}`.slice(0, 31);
+    }
 
     // ── Sheet order: Invoice → Inbound → Outbound B2B → Outbound B2C → OM Subsidy → StorageRaw → Rate Table ──
     const sheetName = (invoice.customerName || invoice.customer).slice(0, 31);
@@ -2254,11 +2160,12 @@ function addGroupSummaryFormulaSheet(
   // ── Build combined refs — points to raw data sheets, sums ALL customers ──
   const anyRefs = Object.values(refsPerCustomer)[0] ?? {};
   const combinedRefs: DataSheetRefs = {
-    allCustomers:    true,
-    b2bSheet:        anyRefs.b2bSheet,
-    inboundSheet:    anyRefs.inboundSheet,
-    b2cSheet:        anyRefs.b2cSheet,
-    storageAvgSheet: anyRefs.storageAvgSheet,
+    allCustomers: true,
+    b2bSheet:     anyRefs.b2bSheet,
+    inboundSheet: anyRefs.inboundSheet,
+    b2cSheet:     anyRefs.b2cSheet,
+    snap1Sheet:   anyRefs.snap1Sheet,
+    snap2Sheet:   anyRefs.snap2Sheet,
   };
 
   let lineNo = 1;
@@ -2496,16 +2403,18 @@ async function exportAllToExcel(
   const combinedB2BSheet:     string | undefined = allB2BData.length > 0     ? "Outbound B2B"   : undefined;
   const combinedInboundSheet: string | undefined = allInboundData.length > 0 ? "Inbound"        : undefined;
   const combinedB2CSheet:     string | undefined = allB2CData.length > 0     ? "Outbound B2C"   : undefined;
-  const sharedStorageAvg:     string | undefined = (storageRows && storageRows.length > 0) ? "StorageRaw_Avg" : undefined;
+  const sharedSnap1:          string | undefined = (storageRows && storageRows.length > 0 && snapDate1) ? `Storage_${snapDate1}`.slice(0, 31) : undefined;
+  const sharedSnap2:          string | undefined = (storageRows && storageRows.length > 0 && snapDate1) ? `Storage_${snapDate2 || snapDate1}`.slice(0, 31) : undefined;
 
   // ── Per-customer SUMIF refs (all pointing to the combined sheets) ──
   const refsPerCust: Record<string, DataSheetRefs> = {};
   for (const inv of invoices) {
     const refs: DataSheetRefs = { filterCustomer: inv.customer };
-    if (combinedB2BSheet)     refs.b2bSheet       = combinedB2BSheet;
-    if (combinedInboundSheet) refs.inboundSheet    = combinedInboundSheet;
-    if (combinedB2CSheet)     refs.b2cSheet        = combinedB2CSheet;
-    if (sharedStorageAvg)     refs.storageAvgSheet = sharedStorageAvg;
+    if (combinedB2BSheet)     refs.b2bSheet    = combinedB2BSheet;
+    if (combinedInboundSheet) refs.inboundSheet = combinedInboundSheet;
+    if (combinedB2CSheet)     refs.b2cSheet     = combinedB2CSheet;
+    if (sharedSnap1)          refs.snap1Sheet   = sharedSnap1;
+    if (sharedSnap2)          refs.snap2Sheet   = sharedSnap2;
     refsPerCust[inv.customer] = refs;
   }
 
