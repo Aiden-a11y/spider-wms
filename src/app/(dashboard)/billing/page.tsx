@@ -1591,7 +1591,7 @@ function addInventoryDetailSheets(
   }
 
   addSnapSheet(snap1Name, date1, r => r.qty15);
-  addSnapSheet(snap2Name, date2, r => r.qtyLast);
+  if (snap2Name !== snap1Name) addSnapSheet(snap2Name, date2, r => r.qtyLast);
 
   // Storage_Avg: references snap sheets + total row
   const wsAvg = wb.addWorksheet(avgSheetName);
