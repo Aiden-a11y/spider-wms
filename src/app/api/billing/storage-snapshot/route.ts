@@ -45,22 +45,35 @@ export async function GET(req: NextRequest) {
 
   const sb = createClient(supabaseUrl, supabaseKey);
 
-  let query = sb
-    .from("inventory_history")
-    .select("location, sku, product_name, qty, available_qty, lot, expire_date, customer_code, warehouse_code, captured_date")
-    .eq("captured_date", date)
-    .eq("warehouse_code", warehouseCode)
-    .order("location", { ascending: true });
+  // Paginate to bypass Supabase's 1000-row default limit
+  const PAGE = 1000;
+  const allRows: InventoryHistoryRow[] = [];
+  let from = 0;
 
-  if (customerCode) query = query.eq("customer_code", customerCode);
+  while (true) {
+    let query = sb
+      .from("inventory_history")
+      .select("location, sku, product_name, qty, available_qty, lot, expire_date, customer_code, warehouse_code, captured_date")
+      .eq("captured_date", date)
+      .eq("warehouse_code", warehouseCode)
+      .order("location", { ascending: true })
+      .range(from, from + PAGE - 1);
 
-  const { data, error } = await query;
+    if (customerCode) query = query.eq("customer_code", customerCode);
 
-  if (error) {
-    return NextResponse.json({ error: error.message }, { status: 500 });
+    const { data, error } = await query;
+
+    if (error) {
+      return NextResponse.json({ error: error.message }, { status: 500 });
+    }
+
+    const page = (data ?? []) as InventoryHistoryRow[];
+    allRows.push(...page);
+    if (page.length < PAGE) break;
+    from += PAGE;
   }
 
-  const rows = (data ?? []) as InventoryHistoryRow[];
+  const rows = allRows;
 
   return NextResponse.json({
     date,
