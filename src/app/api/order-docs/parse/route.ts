@@ -120,7 +120,7 @@ export async function GET(req: NextRequest) {
 
         const fileRes = await fetch(fileUrl, { headers: wmsHeaders });
         if (!fileRes.ok) {
-          return { ...base, error: `Download failed: HTTP ${fileRes.status}` };
+          return { ...base, error: `Download failed: HTTP ${fileRes.status} (URL: ${fileUrl})` };
         }
 
         const arrayBuf  = await fileRes.arrayBuffer();
