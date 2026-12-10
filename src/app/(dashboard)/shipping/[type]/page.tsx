@@ -211,6 +211,11 @@ export default function ShippingTypePage() {
   const [saving,        setSaving]        = useState(false);
   const [saveError,     setSaveError]     = useState("");
 
+  /* ── Document parsing state ── */
+  const [docInfo,    setDocInfo]    = useState<{ orderType: string; documents: { docId: number; fileName: string; fileType: string; pageCount: number | null; error?: string }[] } | null>(null);
+  const [docLoading, setDocLoading] = useState(false);
+  const [docError,   setDocError]   = useState("");
+
   /* ── Picking / Occupancy state ── */
   const [occupancyMap,  setOccupancyMap]  = useState<Map<string, string>>(new Map());
   const [savingPicking, setSavingPicking] = useState(false);
@@ -495,6 +500,8 @@ export default function ShippingTypePage() {
     setDetailLoading(true);
     setOccupancyMap(new Map());
     setPickingSaved(false);
+    setDocInfo(null);
+    setDocError("");
 
     const code = String(order.shippingOrderCode ?? order.orderCode ?? order.outboundCode ?? "");
     loadPackingList(code);
@@ -3646,6 +3653,92 @@ ${labels}
                     <div>
                       <Field label="Comment" {...ef("comment")} />
                     </div>
+
+                    {/* ── Documents / PDF Parsing ── */}
+                    {type === "b2b" && (
+                      <div className="border border-slate-200 rounded-xl overflow-hidden">
+                        <div className="bg-slate-50 border-b border-slate-200 px-4 py-2.5 flex items-center justify-between">
+                          <span className="text-xs font-semibold text-slate-600 uppercase tracking-wide">Documents</span>
+                          <button
+                            onClick={async () => {
+                              const code = String(d.shippingOrderCode ?? d.orderCode ?? "");
+                              const no   = String(d.shippingOrderNo ?? d.orderNo ?? d.orderCode ?? "");
+                              if (!code) return;
+                              setDocLoading(true);
+                              setDocError("");
+                              setDocInfo(null);
+                              try {
+                                const res = await fetch(
+                                  `/api/order-docs/parse?orderCode=${encodeURIComponent(code)}&orderNo=${encodeURIComponent(no)}`,
+                                  { headers }
+                                );
+                                if (!res.ok) throw new Error(`HTTP ${res.status}`);
+                                const json = await res.json();
+                                setDocInfo(json);
+                              } catch (e) {
+                                setDocError(String((e as Error).message ?? e));
+                              } finally {
+                                setDocLoading(false);
+                              }
+                            }}
+                            disabled={docLoading}
+                            className="flex items-center gap-1.5 text-xs font-medium text-blue-600 hover:text-blue-800 disabled:opacity-50 transition-colors"
+                          >
+                            {docLoading ? <RefreshCw className="w-3 h-3 animate-spin" /> : <Download className="w-3 h-3" />}
+                            {docLoading ? "Loading…" : "Load Documents"}
+                          </button>
+                        </div>
+
+                        {docError && (
+                          <div className="px-4 py-3 text-xs text-red-600 bg-red-50">{docError}</div>
+                        )}
+
+                        {docInfo && (
+                          <div className="p-4 space-y-3">
+                            {/* Order type badge */}
+                            <div className="flex items-center gap-2">
+                              <span className="text-xs text-slate-500">Order Type</span>
+                              <span className={`text-xs font-semibold px-2 py-0.5 rounded-full border ${
+                                docInfo.orderType === "FBA"     ? "bg-orange-50 text-orange-700 border-orange-200" :
+                                docInfo.orderType === "TikTok"  ? "bg-pink-50 text-pink-700 border-pink-200" :
+                                docInfo.orderType === "Ulta"    ? "bg-purple-50 text-purple-700 border-purple-200" :
+                                docInfo.orderType === "Walmart" ? "bg-blue-50 text-blue-700 border-blue-200" :
+                                docInfo.orderType === "Target"  ? "bg-red-50 text-red-700 border-red-200" :
+                                "bg-slate-100 text-slate-600 border-slate-200"
+                              }`}>{docInfo.orderType}</span>
+                            </div>
+
+                            {docInfo.documents.length === 0 ? (
+                              <p className="text-xs text-slate-400 italic">No documents attached</p>
+                            ) : (
+                              <div className="space-y-2">
+                                {docInfo.documents.map((doc) => (
+                                  <div key={doc.docId} className="flex items-center justify-between bg-slate-50 rounded-lg px-3 py-2 border border-slate-100">
+                                    <div className="flex items-center gap-2 min-w-0">
+                                      <span className="text-xs font-mono text-slate-500 uppercase bg-slate-200 px-1.5 py-0.5 rounded">{doc.fileType}</span>
+                                      <span className="text-sm text-slate-700 font-medium truncate">{doc.fileName}</span>
+                                    </div>
+                                    <div className="flex items-center gap-3 flex-shrink-0 ml-2">
+                                      {doc.error ? (
+                                        <span className="text-xs text-red-500">Error: {doc.error}</span>
+                                      ) : (
+                                        <span className="text-xs text-slate-500 tabular-nums">
+                                          {doc.pageCount != null ? `${doc.pageCount} page${doc.pageCount !== 1 ? "s" : ""}` : "—"}
+                                        </span>
+                                      )}
+                                    </div>
+                                  </div>
+                                ))}
+                              </div>
+                            )}
+                          </div>
+                        )}
+
+                        {!docInfo && !docLoading && !docError && (
+                          <p className="text-xs text-slate-400 px-4 py-3">Click &quot;Load Documents&quot; to fetch attached PDFs and detect order type (FBA / TikTok / Ulta…)</p>
+                        )}
+                      </div>
+                    )}
 
                     {/* ── Task Comment Builder ── */}
                     {editMode && (
