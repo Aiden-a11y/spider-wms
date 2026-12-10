@@ -9,11 +9,12 @@
  * Auth: requires WMS Bearer token in Authorization header
  */
 import { NextRequest, NextResponse } from "next/server";
-import * as pdfParseModule from "pdf-parse";
-// pdf-parse exports differently depending on bundler
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
-const pdfParse: (buf: Buffer) => Promise<{ numpages: number; text: string }> =
-  (pdfParseModule as any).default ?? pdfParseModule;
+
+// Use the internal path to avoid pdf-parse's test file loading issue in serverless
+// eslint-disable-next-line @typescript-eslint/no-require-imports, @typescript-eslint/no-explicit-any
+const pdfParse: (buf: Buffer) => Promise<{ numpages: number; text: string }> = require("pdf-parse/lib/pdf-parse.js");
+
+export const runtime = "nodejs"; // must be Node.js, not Edge
 
 const WMS_BASE = "https://us-wms-api.stload.com";
 const WMS_API  = `${WMS_BASE}/api`;
