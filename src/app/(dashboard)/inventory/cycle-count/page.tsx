@@ -9,7 +9,7 @@ import {
 import * as XLSX from "xlsx";
 
 /* ─── types ─────────────────────────────────────────────────── */
-type Status = "OK" | "OVER" | "SHORT";
+type Status = "OK" | "OVER" | "SHORT" | "EMPTY";
 type CycleRecord = {
   id: string;
   session_id: string;
@@ -96,7 +96,7 @@ function computeBuckets(records: CycleRecord[], period: "week" | "month"): Bucke
   for (const r of records) {
     const k = period === "week" ? getWeekKey(r.counted_at) : getMonthKey(r.counted_at);
     if (!map[k]) continue;
-    if (r.status === "OK") map[k].ok++;
+    if (r.status === "OK" || r.status === "EMPTY") map[k].ok++;
     else map[k].discrepancy++;
   }
 
@@ -111,10 +111,11 @@ function computeBuckets(records: CycleRecord[], period: "week" | "month"): Bucke
 /* ─── status badge ───────────────────────────────────────────── */
 function StatusBadge({ status }: { status: Status }) {
   const cfg = {
-    OK: "bg-emerald-50 text-emerald-700 border-emerald-200",
-    OVER: "bg-blue-50 text-blue-700 border-blue-200",
+    OK:    "bg-emerald-50 text-emerald-700 border-emerald-200",
+    OVER:  "bg-blue-50 text-blue-700 border-blue-200",
     SHORT: "bg-red-50 text-red-700 border-red-200",
-  }[status];
+    EMPTY: "bg-slate-100 text-slate-500 border-slate-300",
+  }[status] ?? "bg-slate-100 text-slate-500 border-slate-300";
   return (
     <span className={`inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-semibold border ${cfg}`}>
       {status}
@@ -468,8 +469,9 @@ export default function CycleCountPage() {
   }, [allRecords, period]);
 
   const kpi = useMemo(() => {
-    const total = periodRecords.length;
-    const ok = periodRecords.filter((r) => r.status === "OK").length;
+    const countable = periodRecords.filter((r) => r.status !== "EMPTY");
+    const total = countable.length;
+    const ok = countable.filter((r) => r.status === "OK").length;
     const disc = total - ok;
     const adjQty = periodRecords
       .filter((r) => r.adjusted)
@@ -539,6 +541,7 @@ export default function CycleCountPage() {
                   <option value="OK">OK</option>
                   <option value="OVER">OVER</option>
                   <option value="SHORT">SHORT</option>
+                  <option value="EMPTY">EMPTY</option>
                 </select>
                 <ChevronDown className="absolute right-2.5 top-2.5 w-3.5 h-3.5 text-slate-400 pointer-events-none" />
               </div>
@@ -636,8 +639,12 @@ export default function CycleCountPage() {
                         </td>
                         <td className="px-4 py-3 font-mono text-xs text-slate-600 whitespace-nowrap">{r.warehouse_code}</td>
                         <td className="px-4 py-3 font-mono text-xs text-slate-800 whitespace-nowrap">{r.location}</td>
-                        <td className="px-4 py-3 font-mono text-xs font-semibold text-slate-800 whitespace-nowrap">{r.sku}</td>
-                        <td className="px-4 py-3 text-xs text-slate-500 max-w-[160px] truncate">{r.product_name ?? "—"}</td>
+                        <td className="px-4 py-3 font-mono text-xs font-semibold text-slate-800 whitespace-nowrap">
+                          {r.status === "EMPTY" ? (
+                            <span className="text-slate-400 italic">Empty location</span>
+                          ) : r.sku}
+                        </td>
+                        <td className="px-4 py-3 text-xs text-slate-500 max-w-[160px] truncate">{r.status === "EMPTY" ? "—" : (r.product_name ?? "—")}</td>
                         <td className="px-4 py-3 font-mono text-xs text-slate-500 whitespace-nowrap">{r.lot ?? "—"}</td>
                         <td className="px-4 py-3 font-mono text-xs text-slate-500 whitespace-nowrap">{r.expire_date ?? "—"}</td>
                         <td className="px-4 py-3 text-center font-semibold text-slate-700">{r.system_qty}</td>
@@ -651,7 +658,7 @@ export default function CycleCountPage() {
                             <span className="inline-flex items-center gap-1 text-emerald-600 text-xs font-semibold">
                               <CheckCircle2 className="w-3.5 h-3.5" />Done
                             </span>
-                          ) : r.status === "OK" ? (
+                          ) : (r.status === "OK" || (r.status === "EMPTY" && r.system_qty === 0)) ? (
                             <span className="text-slate-300 text-xs">—</span>
                           ) : (
                             <span className="inline-flex items-center gap-1 text-amber-600 text-xs font-semibold">
@@ -660,25 +667,45 @@ export default function CycleCountPage() {
                           )}
                         </td>
                         <td className="px-4 py-3">
-                          {r.status !== "OK" && !r.adjusted && (
+                          {/* EMPTY + system_qty=0 → no action needed */}
+                          {r.status === "EMPTY" && r.system_qty === 0 && !r.adjusted && (
+                            <span className="text-slate-300 text-xs">—</span>
+                          )}
+                          {/* EMPTY + system_qty>0 → needs adjustment (inventory exists but location is empty) */}
+                          {r.status === "EMPTY" && r.system_qty > 0 && !r.adjusted && (
                             <div className="flex items-center gap-2">
                               <button
                                 onClick={() => handleMarkClick(r)}
                                 disabled={adjustingIds.has(r.id) || keepingIds.has(r.id)}
                                 className="px-3 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-500 text-white text-xs font-semibold disabled:opacity-50 transition-colors whitespace-nowrap"
                               >
-                                {adjustingIds.has(r.id) ? (
-                                  <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                                ) : "Mark Adjusted"}
+                                {adjustingIds.has(r.id) ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : "Mark Adjusted"}
                               </button>
                               <button
                                 onClick={() => handleKeepClick(r)}
                                 disabled={adjustingIds.has(r.id) || keepingIds.has(r.id)}
                                 className="px-3 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-semibold disabled:opacity-50 transition-colors whitespace-nowrap"
                               >
-                                {keepingIds.has(r.id) ? (
-                                  <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                                ) : "Keep"}
+                                {keepingIds.has(r.id) ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : "Keep"}
+                              </button>
+                            </div>
+                          )}
+                          {/* SHORT / OVER → standard actions */}
+                          {r.status !== "OK" && r.status !== "EMPTY" && !r.adjusted && (
+                            <div className="flex items-center gap-2">
+                              <button
+                                onClick={() => handleMarkClick(r)}
+                                disabled={adjustingIds.has(r.id) || keepingIds.has(r.id)}
+                                className="px-3 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-500 text-white text-xs font-semibold disabled:opacity-50 transition-colors whitespace-nowrap"
+                              >
+                                {adjustingIds.has(r.id) ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : "Mark Adjusted"}
+                              </button>
+                              <button
+                                onClick={() => handleKeepClick(r)}
+                                disabled={adjustingIds.has(r.id) || keepingIds.has(r.id)}
+                                className="px-3 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-semibold disabled:opacity-50 transition-colors whitespace-nowrap"
+                              >
+                                {keepingIds.has(r.id) ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : "Keep"}
                               </button>
                             </div>
                           )}
