@@ -199,6 +199,9 @@ export default function CycleCountPage() {
   /* ── History state ── */
   const [records, setRecords] = useState<CycleRecord[]>([]);
   const [loading, setLoading] = useState(false);
+  /* location||sku → WMS available qty (real-time, fetched after records load) */
+  const [wmsAvailMap, setWmsAvailMap] = useState<Map<string, number>>(new Map());
+  const [loadingWmsAvail, setLoadingWmsAvail] = useState(false);
   const [filterWh, setFilterWh] = useState("ALL");
   const [filterStatus, setFilterStatus] = useState("ALL");
   const [filterFrom, setFilterFrom] = useState("");
@@ -242,6 +245,41 @@ export default function CycleCountPage() {
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [user?.token]);
 
+  /* ── Fetch WMS available qty for a list of records ── */
+  const fetchWmsAvailQty = useCallback(async (recs: CycleRecord[]) => {
+    if (!user?.token || recs.length === 0) return;
+    setLoadingWmsAvail(true);
+    const pairs = new Map<string, { wh: string; cust: string }>();
+    for (const r of recs) {
+      const key = `${r.warehouse_code}||${r.customer_code ?? ""}`;
+      if (!pairs.has(key)) pairs.set(key, { wh: r.warehouse_code, cust: r.customer_code ?? "" });
+    }
+    const lookup = new Map<string, number>();
+    for (const { wh, cust } of Array.from(pairs.values())) {
+      try {
+        const res = await fetch("/api/wms/inventory/detail", {
+          method: "POST",
+          headers: { Authorization: `Bearer ${user.token}`, "Content-Type": "application/json" },
+          body: JSON.stringify({ warehouseCode: wh, customerCode: cust || undefined, pageSize: 9999 }),
+        });
+        if (!res.ok) continue;
+        const json = await res.json();
+        const list: Record<string, unknown>[] =
+          Array.isArray(json?.data?.list) ? json.data.list :
+          Array.isArray(json?.data)       ? json.data :
+          Array.isArray(json?.list)       ? json.list : [];
+        for (const item of list) {
+          const loc   = String(item.locationCode ?? item.location ?? "");
+          const sku   = String(item.productSku ?? item.sku ?? "");
+          const avail = Number(item.availableQty ?? item.availQty ?? item.qty ?? 0);
+          if (loc && sku) lookup.set(`${loc}||${sku}`, avail);
+        }
+      } catch { /* non-fatal */ }
+    }
+    setWmsAvailMap(lookup);
+    setLoadingWmsAvail(false);
+  }, [user?.token]);
+
   /* ── Fetch history ── */
   const fetchHistory = useCallback(async () => {
     setLoading(true);
@@ -253,10 +291,13 @@ export default function CycleCountPage() {
     try {
       const res = await fetch(`/api/cycle-count?${p}`);
       const json = await res.json();
-      setRecords(json.records ?? []);
+      const recs: CycleRecord[] = json.records ?? [];
+      setRecords(recs);
+      setWmsAvailMap(new Map()); // reset while re-fetching
+      fetchWmsAvailQty(recs);
     } catch { /* silent */ }
     setLoading(false);
-  }, [filterWh, filterStatus, filterFrom, filterTo]);
+  }, [filterWh, filterStatus, filterFrom, filterTo, fetchWmsAvailQty]);
 
   /* ── Fetch all (analytics) ── */
   const fetchAll = useCallback(async () => {
@@ -280,12 +321,20 @@ export default function CycleCountPage() {
     if (tab === "analytics" && allRecords.length === 0) fetchAll();
   }, [tab, allRecords.length, fetchAll]);
 
+  /* ── Effective system qty (WMS available if loaded, else stored system_qty) ── */
+  function effectiveSysQty(rec: CycleRecord): number {
+    const key = `${rec.location}||${rec.sku}`;
+    return wmsAvailMap.has(key) ? wmsAvailMap.get(key)! : rec.system_qty;
+  }
+
   /* ── Open confirm modal ── */
   function handleMarkClick(rec: CycleRecord) {
     setConfirmRec(rec);
     setModalAction("adjust");
     setModalStep("confirm");
-    setAdjustQtyInput(String(rec.difference));
+    const effSys = effectiveSysQty(rec);
+    const effDiff = rec.counted_qty - effSys;
+    setAdjustQtyInput(String(effDiff));
     setModalCustCode(rec.customer_code ?? "");
     setPasscode("");
     setPasscodeError(false);
@@ -709,7 +758,14 @@ export default function CycleCountPage() {
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-slate-100">
-                    {records.map((r) => (
+                    {records.map((r) => {
+                      const effSys = effectiveSysQty(r);
+                      const effDiff = r.counted_qty - effSys;
+                      const effStatus: Status = r.status === "EMPTY" ? "EMPTY"
+                        : effDiff === 0 ? "OK"
+                        : effDiff > 0  ? "OVER"
+                        : "SHORT";
+                      return (
                       <tr key={r.id} className="hover:bg-slate-50 transition-colors">
                         <td className="px-4 py-3 text-xs text-slate-500 whitespace-nowrap">{fmt(r.counted_at)}</td>
                         <td className="px-4 py-3 text-xs whitespace-nowrap">
@@ -730,18 +786,22 @@ export default function CycleCountPage() {
                         <td className="px-4 py-3 text-xs text-slate-500 max-w-[160px] truncate">{r.status === "EMPTY" ? "—" : (r.product_name ?? "—")}</td>
                         <td className="px-4 py-3 font-mono text-xs text-slate-500 whitespace-nowrap">{r.lot ?? "—"}</td>
                         <td className="px-4 py-3 font-mono text-xs text-slate-500 whitespace-nowrap">{r.expire_date ?? "—"}</td>
-                        <td className="px-4 py-3 text-center font-semibold text-slate-700">{r.system_qty}</td>
-                        <td className="px-4 py-3 text-center font-semibold text-slate-700">{r.counted_qty}</td>
-                        <td className={`px-4 py-3 text-center font-bold ${r.difference > 0 ? "text-blue-600" : r.difference < 0 ? "text-red-600" : "text-slate-400"}`}>
-                          {r.difference > 0 ? `+${r.difference}` : r.difference === 0 ? "—" : r.difference}
+                        <td className="px-4 py-3 text-center font-semibold text-slate-700">
+                          {loadingWmsAvail && !wmsAvailMap.has(`${r.location}||${r.sku}`)
+                            ? <span className="text-slate-300 text-xs">…</span>
+                            : effSys}
                         </td>
-                        <td className="px-4 py-3 text-center"><StatusBadge status={r.status} /></td>
+                        <td className="px-4 py-3 text-center font-semibold text-slate-700">{r.counted_qty}</td>
+                        <td className={`px-4 py-3 text-center font-bold ${effDiff > 0 ? "text-blue-600" : effDiff < 0 ? "text-red-600" : "text-slate-400"}`}>
+                          {effDiff > 0 ? `+${effDiff}` : effDiff === 0 ? "—" : effDiff}
+                        </td>
+                        <td className="px-4 py-3 text-center"><StatusBadge status={effStatus} /></td>
                         <td className="px-4 py-3 text-center">
                           {r.adjusted ? (
                             <span className="inline-flex items-center gap-1 text-emerald-600 text-xs font-semibold">
                               <CheckCircle2 className="w-3.5 h-3.5" />Done
                             </span>
-                          ) : (r.status === "OK" || (r.status === "EMPTY" && r.system_qty === 0)) ? (
+                          ) : (effStatus === "OK" || (effStatus === "EMPTY" && effSys === 0)) ? (
                             <span className="text-slate-300 text-xs">—</span>
                           ) : (
                             <span className="inline-flex items-center gap-1 text-amber-600 text-xs font-semibold">
@@ -750,12 +810,12 @@ export default function CycleCountPage() {
                           )}
                         </td>
                         <td className="px-4 py-3">
-                          {/* EMPTY + system_qty=0 → no action needed */}
-                          {r.status === "EMPTY" && r.system_qty === 0 && !r.adjusted && (
+                          {/* EMPTY + effSys=0 → no action needed */}
+                          {effStatus === "EMPTY" && effSys === 0 && !r.adjusted && (
                             <span className="text-slate-300 text-xs">—</span>
                           )}
-                          {/* EMPTY + system_qty>0 → needs adjustment (inventory exists but location is empty) */}
-                          {r.status === "EMPTY" && r.system_qty > 0 && !r.adjusted && (
+                          {/* EMPTY + effSys>0 → needs adjustment */}
+                          {effStatus === "EMPTY" && effSys > 0 && !r.adjusted && (
                             <div className="flex items-center gap-2">
                               <button
                                 onClick={() => handleMarkClick(r)}
@@ -774,7 +834,7 @@ export default function CycleCountPage() {
                             </div>
                           )}
                           {/* SHORT / OVER → standard actions */}
-                          {r.status !== "OK" && r.status !== "EMPTY" && !r.adjusted && (
+                          {effStatus !== "OK" && effStatus !== "EMPTY" && !r.adjusted && (
                             <div className="flex items-center gap-2">
                               <button
                                 onClick={() => handleMarkClick(r)}
@@ -794,7 +854,8 @@ export default function CycleCountPage() {
                           )}
                         </td>
                       </tr>
-                    ))}
+                    );
+                    })}
                   </tbody>
                 </table>
               </div>
