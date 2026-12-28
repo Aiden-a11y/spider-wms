@@ -910,33 +910,14 @@ export default function CycleCountPage() {
 
                   {/* Editable fields */}
                   <div className="space-y-3">
-                    {/* Customer selector */}
+                    {/* Customer — fixed to original record's customer */}
                     <div>
-                      <label className="text-xs font-semibold text-slate-600 mb-1.5 flex items-center gap-1.5 block">
-                        Customer
-                        {modalCustCode !== (confirmRec.customer_code ?? "") && (
-                          <span className="px-1.5 py-0.5 rounded text-[10px] bg-amber-100 text-amber-700 font-bold">Changed</span>
-                        )}
-                      </label>
-                      <select
-                        value={modalCustCode}
-                        onChange={e => setModalCustCode(e.target.value)}
-                        className="w-full px-3 py-2.5 rounded-xl border border-slate-200 text-sm text-slate-800 bg-white focus:outline-none focus:ring-2 focus:ring-blue-200"
-                      >
-                        {Object.keys(custNames).length === 0 && (
-                          <option value={modalCustCode}>{modalCustCode || "—"}</option>
-                        )}
-                        {Object.entries(custNames).map(([code, name]) => (
-                          <option key={code} value={code}>{name} ({code})</option>
-                        ))}
-                      </select>
-                      {modalCustCode !== (confirmRec.customer_code ?? "") && (
-                        <p className="text-[11px] text-amber-600 mt-1">
-                          Original: {confirmRec.customer_code
-                            ? `${custNames[confirmRec.customer_code] ?? confirmRec.customer_code} (${confirmRec.customer_code})`
-                            : "—"}
-                        </p>
-                      )}
+                      <label className="text-xs font-semibold text-slate-600 mb-1.5 block">Customer</label>
+                      <div className="w-full px-3 py-2.5 rounded-xl border border-slate-100 bg-slate-50 text-sm text-slate-800">
+                        {confirmRec.customer_code
+                          ? `${custNames[confirmRec.customer_code] ?? confirmRec.customer_code} (${confirmRec.customer_code})`
+                          : "—"}
+                      </div>
                     </div>
 
                     {/* Qty input — adjust only */}
