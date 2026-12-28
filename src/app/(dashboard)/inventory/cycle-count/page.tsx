@@ -214,6 +214,7 @@ export default function CycleCountPage() {
   const [modalCustCode, setModalCustCode] = useState("");
   const [passcode, setPasscode] = useState("");
   const [passcodeError, setPasscodeError] = useState(false);
+  const [zeroUnscanned, setZeroUnscanned] = useState(false);
 
   /* ── Analytics state ── */
   const [allRecords, setAllRecords] = useState<CycleRecord[]>([]);
@@ -288,6 +289,7 @@ export default function CycleCountPage() {
     setModalCustCode(rec.customer_code ?? "");
     setPasscode("");
     setPasscodeError(false);
+    setZeroUnscanned(false);
   }
 
   function handleKeepClick(rec: CycleRecord) {
@@ -298,6 +300,7 @@ export default function CycleCountPage() {
     setModalCustCode(rec.customer_code ?? "");
     setPasscode("");
     setPasscodeError(false);
+    setZeroUnscanned(false);
   }
 
   function closeModal() {
@@ -306,6 +309,7 @@ export default function CycleCountPage() {
     setModalCustCode("");
     setPasscode("");
     setPasscodeError(false);
+    setZeroUnscanned(false);
   }
 
   function handlePasscodeSubmit() {
@@ -313,9 +317,10 @@ export default function CycleCountPage() {
       const id = confirmRec!.id;
       const qty = modalAction === "adjust" ? (parseInt(adjustQtyInput) || confirmRec!.difference) : 0;
       const custCode = modalCustCode.trim() || confirmRec!.customer_code || "";
+      const doZero = zeroUnscanned;
       closeModal();
       if (modalAction === "keep") keepAsIs(id);
-      else markAdjusted(id, qty, custCode);
+      else markAdjusted(id, qty, custCode, doZero);
     } else {
       setPasscodeError(true);
       setPasscode("");
@@ -323,7 +328,7 @@ export default function CycleCountPage() {
   }
 
   /* ── Mark adjusted (+ WMS inventory adjust) ── */
-  async function markAdjusted(id: string, adjustQty?: number, overrideCustCode?: string) {
+  async function markAdjusted(id: string, adjustQty?: number, overrideCustCode?: string, zeroUnscannedSkus?: boolean) {
     const rec = records.find((r) => r.id === id);
     if (!rec || !user?.token) return;
     setAdjustingIds((prev) => new Set(prev).add(id));
@@ -398,6 +403,84 @@ export default function CycleCountPage() {
             : r
         )
       );
+
+      // Step 4 (optional): zero out unscanned SKUs in the same location
+      if (zeroUnscannedSkus) {
+        try {
+          // Fetch all WMS inventory for this warehouse + customer
+          const invRes = await fetch("/api/wms/inventory/detail", {
+            method: "POST",
+            headers: wmsHeaders,
+            body: JSON.stringify({
+              warehouseCode: rec.warehouse_code,
+              customerCode: finalCust || undefined,
+              pageSize: 9999,
+            }),
+          });
+          if (invRes.ok) {
+            const invJson = await invRes.json();
+            const invList: Record<string, unknown>[] =
+              Array.isArray(invJson?.data?.list) ? invJson.data.list :
+              Array.isArray(invJson?.data)       ? invJson.data :
+              Array.isArray(invJson?.list)       ? invJson.list : [];
+
+            // Filter to same location, exclude the SKU we just adjusted
+            const locationItems = invList.filter((item) => {
+              const locCode = String(item.locationCode ?? item.location ?? "");
+              return locCode === rec.location;
+            });
+
+            // Find SKUs in WMS that have no cycle_count record in this session at this location
+            const scannedSkus = new Set(
+              records
+                .filter((r) => r.location === rec.location && r.session_id === rec.session_id)
+                .map((r) => r.sku)
+            );
+
+            const unscanned = locationItems.filter((item) => {
+              const sku = String(item.productSku ?? item.sku ?? "");
+              const qty = Number(item.qty ?? item.stockQty ?? item.inventoryQty ?? 0);
+              return sku && !scannedSkus.has(sku) && qty > 0;
+            });
+
+            // Zero out each unscanned SKU
+            for (const item of unscanned) {
+              const sku    = String(item.productSku ?? item.sku ?? "");
+              const qty    = Number(item.qty ?? item.stockQty ?? item.inventoryQty ?? 0);
+              const lot    = String(item.lotNo ?? item.lot ?? "");
+              const exp    = String(item.expireDate ?? item.expDate ?? "").replace(/-/g, "");
+              const cust   = String(item.customerCode ?? finalCust ?? "");
+              try {
+                const zeroPayload: Record<string, unknown> = {
+                  customerCode:  cust,
+                  warehouseCode: rec.warehouse_code,
+                  adjustQty:     -qty,
+                  adjustType:    "N",
+                  expireDate:    exp,
+                  itemCondition: "GOOD",
+                  lotNo:         lot,
+                  productSku:    sku,
+                  remark:        `Cycle count: unscanned SKU zeroed by ${user.userId ?? "manager"}`,
+                  serialNo:      "",
+                };
+                if (warehouseCd) zeroPayload.warehouseCd = warehouseCd;
+                await fetch("/api/wms/inventory/adjust", {
+                  method: "POST",
+                  headers: wmsHeaders,
+                  body: JSON.stringify(zeroPayload),
+                });
+              } catch { /* non-fatal per SKU */ }
+            }
+
+            if (unscanned.length > 0) {
+              const skuList = unscanned.map((i) => String(i.productSku ?? i.sku)).join(", ");
+              alert(`Also zeroed out ${unscanned.length} unscanned SKU(s): ${skuList}`);
+            } else {
+              alert("No unscanned SKUs found in this location.");
+            }
+          }
+        } catch { /* non-fatal */ }
+      }
     } catch (e) {
       alert(`Adjustment failed: ${e instanceof Error ? e.message : String(e)}`);
     }
@@ -813,6 +896,26 @@ export default function CycleCountPage() {
                           Positive = add stock &nbsp;·&nbsp; Negative = remove stock
                         </p>
                       </div>
+                    )}
+
+                    {/* Zero unscanned SKUs checkbox — adjust only */}
+                    {modalAction === "adjust" && (
+                      <label className="flex items-start gap-2.5 cursor-pointer select-none group">
+                        <input
+                          type="checkbox"
+                          checked={zeroUnscanned}
+                          onChange={e => setZeroUnscanned(e.target.checked)}
+                          className="mt-0.5 w-4 h-4 rounded border-slate-300 text-blue-600 focus:ring-blue-200 cursor-pointer"
+                        />
+                        <div>
+                          <p className="text-xs font-semibold text-slate-700 group-hover:text-slate-900">
+                            Also zero out unscanned SKUs in this location
+                          </p>
+                          <p className="text-[11px] text-slate-400 mt-0.5">
+                            WMS에서 이 로케이션의 다른 SKU를 조회해 카운트 기록이 없는 항목을 qty=0으로 조정합니다.
+                          </p>
+                        </div>
+                      </label>
                     )}
                   </div>
                 </div>
