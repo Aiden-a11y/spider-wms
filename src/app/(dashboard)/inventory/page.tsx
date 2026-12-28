@@ -238,6 +238,7 @@ export default function InventoryPage() {
       "Product Name": item.productName,
       Condition: item.condition ?? "",
       Qty: item.qty,
+      Ordered: item.orderedQty ?? "",
       Available: item.availableQty ?? "",
       LOT: item.lot ?? "",
       "Expiry Date": item.expireDate?.length === 8
@@ -472,7 +473,7 @@ export default function InventoryPage() {
     occupancyInfo: string; customerCode: string; sku: string; productName: string;
     lot: string; expireDate: string;
     good: number; hold: number; dmg: number; rtrnGood: number; rtrn: number; other: number;
-    total: number; available: number;
+    total: number; ordered: number; available: number;
   };
 
   const groupedRows = useMemo((): GroupedRow[] => {
@@ -487,7 +488,7 @@ export default function InventoryPage() {
           customerCode: item.customerCode ?? "",
           sku: item.sku, productName: item.productName,
           lot: item.lot ?? "", expireDate: item.expireDate ?? "",
-          good: 0, hold: 0, dmg: 0, rtrnGood: 0, rtrn: 0, other: 0, total: 0, available: 0,
+          good: 0, hold: 0, dmg: 0, rtrnGood: 0, rtrn: 0, other: 0, total: 0, ordered: 0, available: 0,
         });
       }
       const row = map.get(key)!;
@@ -503,6 +504,7 @@ export default function InventoryPage() {
       else if (cond === "RTRN" || cond === "RETURN") row.rtrn += qty;
       else                                          row.other += qty;
       row.total += qty;
+      row.ordered += (item.orderedQty ?? 0);
       row.available += (item.availableQty ?? (cond === "GOOD" || cond === "NOR" ? qty : 0));
     }
     return Array.from(map.values());
@@ -1501,7 +1503,8 @@ export default function InventoryPage() {
                 <th className="px-4 py-2.5 text-right text-slate-500 font-medium whitespace-nowrap">RTRN(G)</th>
                 <th className="px-4 py-2.5 text-right text-slate-500 font-medium whitespace-nowrap">RTRN</th>
                 <th className="px-4 py-2.5 text-right text-slate-800 font-semibold whitespace-nowrap">Total</th>
-                <th className="px-4 py-2.5 text-right text-slate-500 font-medium whitespace-nowrap">Available</th>
+                <th className="px-4 py-2.5 text-right text-amber-700 font-medium whitespace-nowrap">Ordered</th>
+                <th className="px-4 py-2.5 text-right text-emerald-700 font-semibold whitespace-nowrap">Available</th>
                 <th className="px-4 py-2.5 text-left text-slate-500 font-medium whitespace-nowrap">LOT</th>
                 <th className="px-4 py-2.5 text-left text-slate-500 font-medium whitespace-nowrap">Expiry Date</th>
               </tr>
@@ -1526,7 +1529,8 @@ export default function InventoryPage() {
                     <td className="px-4 py-2.5 text-right font-semibold text-sky-600">{row.rtrnGood > 0 ? row.rtrnGood.toLocaleString() : <span className="text-slate-300">—</span>}</td>
                     <td className="px-4 py-2.5 text-right font-semibold text-orange-600">{row.rtrn > 0 ? row.rtrn.toLocaleString() : <span className="text-slate-300">—</span>}</td>
                     <td className="px-4 py-2.5 text-right font-bold text-slate-900">{row.total.toLocaleString()}</td>
-                    <td className="px-4 py-2.5 text-right text-slate-500">{row.available.toLocaleString()}</td>
+                    <td className="px-4 py-2.5 text-right text-amber-700">{row.ordered > 0 ? row.ordered.toLocaleString() : <span className="text-slate-300">—</span>}</td>
+                    <td className="px-4 py-2.5 text-right font-semibold text-emerald-700">{row.available.toLocaleString()}</td>
                     <td className="px-4 py-2.5 text-slate-400 font-mono whitespace-nowrap">{row.lot || "-"}</td>
                     <td className="px-4 py-2.5 text-slate-400 font-mono whitespace-nowrap">{exp}</td>
                   </tr>

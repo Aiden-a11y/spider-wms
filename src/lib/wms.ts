@@ -13,6 +13,7 @@ export interface InventoryItem {
   productId?: string;
   productName: string;
   qty: number;
+  orderedQty?: number;
   availableQty?: number;
   lot?: string;
   expireDate?: string;
@@ -184,6 +185,9 @@ export function normalizeInventory(raw: unknown): InventoryItem[] {
       productId: String(row.productId ?? ""),
       productName: String(row.productName ?? row.itemName ?? ""),
       qty: Number(row.qty ?? row.quantity ?? row.stockQty ?? row.onHandQty ?? 0),
+      orderedQty: row.orderedQty !== undefined || row.assignedQty !== undefined || row.reservedQty !== undefined || row.pickingQty !== undefined
+        ? Number(row.orderedQty ?? row.assignedQty ?? row.reservedQty ?? row.pickingQty ?? 0)
+        : undefined,
       availableQty: Number(row.availableQty ?? row.availQty ?? row.qty ?? 0),
       lot: String(row.lotNo ?? row.lot ?? ""),
       expireDate: String(row.expireDate ?? row.expiryDate ?? ""),
