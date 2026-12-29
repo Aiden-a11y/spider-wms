@@ -228,8 +228,10 @@ export default function CycleCountPage() {
   const [locationsByType, setLocationsByType] = useState<Map<string, number>>(new Map());
   /* locationCode → occupancyInfo type */
   const [locationTypeMap, setLocationTypeMap] = useState<Map<string, string>>(new Map());
-  /* History: loc type filter */
+  /* History: loc type filter + pagination */
   const [filterLocType, setFilterLocType] = useState("ALL");
+  const [pageSize, setPageSize] = useState(100);
+  const [currentPage, setCurrentPage] = useState(1);
   /* Analytics: date filter */
   const [analyticFrom, setAnalyticFrom] = useState("");
   const [analyticTo, setAnalyticTo] = useState("");
@@ -646,11 +648,18 @@ export default function CycleCountPage() {
     [records]
   );
 
-  /* client-side loc-type filter on top of server-fetched records */
-  const displayedRecords = useMemo(() => {
+  /* client-side loc-type filter + pagination */
+  const filteredRecords = useMemo(() => {
     if (filterLocType === "ALL" || locationTypeMap.size === 0) return records;
     return records.filter((r) => locationTypeMap.get(r.location) === filterLocType);
   }, [records, filterLocType, locationTypeMap]);
+
+  const totalPages = Math.max(1, Math.ceil(filteredRecords.length / pageSize));
+  const safePage = Math.min(currentPage, totalPages);
+  const displayedRecords = useMemo(
+    () => filteredRecords.slice((safePage - 1) * pageSize, safePage * pageSize),
+    [filteredRecords, safePage, pageSize]
+  );
 
   /* ── Analytics computations ── */
   /* Analytics records filtered by date range */
@@ -826,7 +835,7 @@ export default function CycleCountPage() {
               <Filter className="w-3.5 h-3.5" />Apply
             </button>
             <button
-              onClick={() => { setFilterWh("ALL"); setFilterStatus("ALL"); setFilterFrom(""); setFilterTo(""); setFilterLocType("ALL"); }}
+              onClick={() => { setFilterWh("ALL"); setFilterStatus("ALL"); setFilterFrom(""); setFilterTo(""); setFilterLocType("ALL"); setCurrentPage(1); }}
               className="px-3 py-2 rounded-lg text-sm text-slate-500 hover:text-slate-700 transition-colors"
             >
               Clear
@@ -847,6 +856,27 @@ export default function CycleCountPage() {
               </button>
             </div>
           </div>
+
+          {/* Table controls */}
+          {!loading && filteredRecords.length > 0 && (
+            <div className="flex items-center justify-between gap-3 text-sm text-slate-600">
+              <span className="text-xs text-slate-400">
+                {filteredRecords.length.toLocaleString()} records · page {safePage} / {totalPages}
+              </span>
+              <div className="flex items-center gap-1.5">
+                <span className="text-xs text-slate-500">Rows:</span>
+                {[50, 100, 150, 200].map((n) => (
+                  <button
+                    key={n}
+                    onClick={() => { setPageSize(n); setCurrentPage(1); }}
+                    className={`px-2.5 py-1 rounded-md text-xs font-medium transition-colors ${pageSize === n ? "bg-blue-600 text-white" : "bg-slate-100 text-slate-600 hover:bg-slate-200"}`}
+                  >
+                    {n}
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
 
           {/* Table */}
           {loading ? (
@@ -982,8 +1012,33 @@ export default function CycleCountPage() {
                   </tbody>
                 </table>
               </div>
-              <div className="px-4 py-2 bg-slate-50 border-t border-slate-200 text-xs text-slate-500">
-                {records.length} record{records.length !== 1 ? "s" : ""}
+              <div className="px-4 py-2 bg-slate-50 border-t border-slate-200 flex items-center justify-between text-xs text-slate-500">
+                <span>{filteredRecords.length.toLocaleString()} record{filteredRecords.length !== 1 ? "s" : ""}</span>
+                {totalPages > 1 && (
+                  <div className="flex items-center gap-1">
+                    <button
+                      disabled={safePage <= 1}
+                      onClick={() => setCurrentPage(1)}
+                      className="px-2 py-0.5 rounded hover:bg-slate-200 disabled:opacity-30 disabled:cursor-not-allowed"
+                    >«</button>
+                    <button
+                      disabled={safePage <= 1}
+                      onClick={() => setCurrentPage((p) => p - 1)}
+                      className="px-2 py-0.5 rounded hover:bg-slate-200 disabled:opacity-30 disabled:cursor-not-allowed"
+                    >‹</button>
+                    <span className="px-2 font-medium text-slate-700">{safePage} / {totalPages}</span>
+                    <button
+                      disabled={safePage >= totalPages}
+                      onClick={() => setCurrentPage((p) => p + 1)}
+                      className="px-2 py-0.5 rounded hover:bg-slate-200 disabled:opacity-30 disabled:cursor-not-allowed"
+                    >›</button>
+                    <button
+                      disabled={safePage >= totalPages}
+                      onClick={() => setCurrentPage(totalPages)}
+                      className="px-2 py-0.5 rounded hover:bg-slate-200 disabled:opacity-30 disabled:cursor-not-allowed"
+                    >»</button>
+                  </div>
+                )}
               </div>
             </div>
           )}
