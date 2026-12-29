@@ -224,6 +224,8 @@ export default function CycleCountPage() {
   const [loadingAll, setLoadingAll] = useState(false);
   const [period, setPeriod] = useState<"week" | "month">("week");
   const [totalLocations, setTotalLocations] = useState<number>(0);
+  /* occupancyInfo → total count */
+  const [locationsByType, setLocationsByType] = useState<Map<string, number>>(new Map());
 
   /* ── Load customer names ── */
   useEffect(() => {
@@ -312,25 +314,37 @@ export default function CycleCountPage() {
       setAllRecords(json.records ?? []);
     } catch { /* silent */ }
 
-    // Fetch total occupied location count from WMS
+    // Fetch location master (all locations by type) from WMS
     if (user?.token) {
       try {
         const wh = filterWh !== "ALL" ? filterWh : "ST001";
-        const invRes = await fetch("/api/wms/inventory/detail", {
-          method: "POST",
-          headers: { Authorization: `Bearer ${user.token}`, "Content-Type": "application/json" },
-          body: JSON.stringify({ warehouseCode: wh, pageSize: 9999 }),
-        });
-        if (invRes.ok) {
-          const invJson = await invRes.json();
-          const list: Record<string, unknown>[] =
-            Array.isArray(invJson?.data?.list) ? invJson.data.list :
-            Array.isArray(invJson?.data)       ? invJson.data :
-            Array.isArray(invJson?.list)       ? invJson.list : [];
-          const locs = new Set(list.map((i) => String(i.locationCode ?? i.location ?? "")));
-          locs.delete("");
-          setTotalLocations(locs.size);
+        const headers = { Authorization: `Bearer ${user.token}`, "Content-Type": "application/json" };
+        const all: Record<string, unknown>[] = [];
+        const PAGE = 500;
+        let page = 1;
+        while (true) {
+          const res = await fetch("/api/wms/warehouse/location/list", {
+            method: "POST",
+            headers,
+            body: JSON.stringify({ page, pageSize: PAGE, warehouseCode: wh }),
+          });
+          if (!res.ok) break;
+          const j = await res.json().catch(() => ({}));
+          const chunk: Record<string, unknown>[] =
+            Array.isArray(j?.data?.list) ? j.data.list :
+            Array.isArray(j?.data) ? j.data : [];
+          all.push(...chunk);
+          const total = Number(j?.data?.total ?? j?.total ?? 0);
+          if (all.length >= total || chunk.length < PAGE) break;
+          page++;
         }
+        const typeMap = new Map<string, number>();
+        for (const loc of all) {
+          const type = String(loc.occupancyInfo ?? loc.locationType ?? loc.locationTypeName ?? "Unknown").trim() || "Unknown";
+          typeMap.set(type, (typeMap.get(type) ?? 0) + 1);
+        }
+        setLocationsByType(typeMap);
+        setTotalLocations(all.length);
       } catch { /* non-fatal */ }
     }
 
@@ -636,6 +650,17 @@ export default function CycleCountPage() {
       .sort((a, b) => b[0].localeCompare(a[0]))
       .map(([date, locs]) => ({ date, count: locs.size }));
   }, [allRecords]);
+
+  /* Type breakdown: totalLocations by type vs counted unique locs (all-time) */
+  const typeBreakdown = useMemo(() => {
+    if (locationsByType.size === 0) return [];
+    // All unique counted locations across all records
+    const countedLocs = new Set(allRecords.map((r) => r.location).filter(Boolean));
+    // We don't have type per counted location — show total WMS counts by type
+    return Array.from(locationsByType.entries())
+      .sort((a, b) => b[1] - a[1])
+      .map(([type, total]) => ({ type, total }));
+  }, [locationsByType, allRecords]);
 
   const periodRecords = useMemo(() => {
     const cutoff = new Date();
@@ -1136,6 +1161,25 @@ export default function CycleCountPage() {
             />
           </div>
 
+          {/* Type breakdown */}
+          {typeBreakdown.length > 0 && (
+            <div className="bg-white rounded-xl border border-slate-200 p-4">
+              <h3 className="text-sm font-semibold text-slate-700 mb-3">
+                Location Types
+                <span className="ml-2 text-xs font-normal text-slate-400">(총 {totalLocations.toLocaleString()} 로케이션)</span>
+              </h3>
+              <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-4">
+                {typeBreakdown.map(({ type, total }) => (
+                  <div key={type} className="rounded-lg bg-slate-50 border border-slate-100 px-3 py-2">
+                    <p className="text-xs text-slate-500 truncate">{type}</p>
+                    <p className="text-lg font-bold text-slate-800">{total.toLocaleString()}</p>
+                    <p className="text-xs text-slate-400">{Math.round((total / totalLocations) * 100)}% of total</p>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+
           {/* Daily coverage table */}
           <div className="bg-white rounded-xl border border-slate-200 p-4">
             <div className="flex items-center justify-between mb-3">
@@ -1143,7 +1187,7 @@ export default function CycleCountPage() {
                 Daily Location Coverage
                 {totalLocations > 0 && (
                   <span className="ml-2 text-xs font-normal text-slate-400">
-                    (Total occupied: {totalLocations.toLocaleString()} locations)
+                    (총 {totalLocations.toLocaleString()} 로케이션 대비)
                   </span>
                 )}
               </h3>
