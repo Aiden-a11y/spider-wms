@@ -319,13 +319,15 @@ export default function CycleCountPage() {
   /* ── Fetch location master from WMS ── */
   const fetchLocationMaster = useCallback(async () => {
     if (!user?.token) return;
-    const wh = filterWh !== "ALL" ? filterWh : "ST001";
+    // Derive warehouse from loaded records; fall back to "STOO1"
+    const whFromRecords = allRecords.length > 0 ? allRecords[0].warehouse_code : "STOO1";
+    const wh = filterWh !== "ALL" ? filterWh : whFromRecords;
     const headers = { Authorization: `Bearer ${user.token}`, "Content-Type": "application/json" };
     try {
       const res = await fetch("/api/wms/warehouse/location/list", {
         method: "POST",
         headers,
-        body: JSON.stringify({ page: 1, pageSize: 9999, warehouseCode: wh, search: "", sortField: "WarehouseCode", sortDir: "asc" }),
+        body: JSON.stringify({ page: 1, pageSize: 9999, warehouseCode: wh, search: "", sortField: "locationCode", sortDir: "asc" }),
       });
       if (!res.ok) return;
       const text = await res.text();
@@ -343,7 +345,7 @@ export default function CycleCountPage() {
       setLocationsByType(typeMap);
       setTotalLocations(all.length);
     } catch { /* non-fatal */ }
-  }, [user?.token, filterWh]);
+  }, [user?.token, filterWh, allRecords]);
 
   useEffect(() => {
     fetchHistory();
@@ -354,8 +356,8 @@ export default function CycleCountPage() {
   }, [tab, allRecords.length, fetchAll]);
 
   useEffect(() => {
-    if (tab === "analytics" && user?.token) fetchLocationMaster();
-  }, [tab, user?.token, fetchLocationMaster]);
+    if (tab === "analytics" && user?.token && allRecords.length > 0) fetchLocationMaster();
+  }, [tab, user?.token, allRecords.length, fetchLocationMaster]);
 
   /* ── Effective system qty (WMS available if loaded, else stored system_qty) ── */
   function effectiveSysQty(rec: CycleRecord): number {
