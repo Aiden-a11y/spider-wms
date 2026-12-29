@@ -910,14 +910,28 @@ export default function CycleCountPage() {
 
                   {/* Editable fields */}
                   <div className="space-y-3">
-                    {/* Customer — fixed to original record's customer */}
+                    {/* Customer — fixed if known, selectable if null */}
                     <div>
-                      <label className="text-xs font-semibold text-slate-600 mb-1.5 block">Customer</label>
-                      <div className="w-full px-3 py-2.5 rounded-xl border border-slate-100 bg-slate-50 text-sm text-slate-800">
-                        {confirmRec.customer_code
-                          ? `${custNames[confirmRec.customer_code] ?? confirmRec.customer_code} (${confirmRec.customer_code})`
-                          : "—"}
-                      </div>
+                      <label className="text-xs font-semibold text-slate-600 mb-1.5 block">
+                        Customer
+                        {!confirmRec.customer_code && <span className="text-red-500 ml-1">*</span>}
+                      </label>
+                      {confirmRec.customer_code ? (
+                        <div className="w-full px-3 py-2.5 rounded-xl border border-slate-100 bg-slate-50 text-sm text-slate-800">
+                          {`${custNames[confirmRec.customer_code] ?? confirmRec.customer_code} (${confirmRec.customer_code})`}
+                        </div>
+                      ) : (
+                        <select
+                          value={modalCustCode}
+                          onChange={e => setModalCustCode(e.target.value)}
+                          className="w-full px-3 py-2.5 rounded-xl border border-slate-200 text-sm text-slate-800 bg-white focus:outline-none focus:ring-2 focus:ring-blue-200"
+                        >
+                          <option value="">— Select customer —</option>
+                          {Object.entries(custNames).map(([code, name]) => (
+                            <option key={code} value={code}>{name} ({code})</option>
+                          ))}
+                        </select>
+                      )}
                     </div>
 
                     {/* Qty input — adjust only */}
@@ -970,7 +984,7 @@ export default function CycleCountPage() {
                   </button>
                   <button
                     onClick={() => setModalStep("passcode")}
-                    disabled={modalAction === "adjust" && adjustQtyInput === ""}
+                    disabled={(modalAction === "adjust" && adjustQtyInput === "") || (!confirmRec.customer_code && !modalCustCode)}
                     className="flex-1 px-4 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-500 text-white text-sm font-semibold transition-colors disabled:opacity-50"
                   >
                     Next
