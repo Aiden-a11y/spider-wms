@@ -223,6 +223,7 @@ export default function CycleCountPage() {
   const [allRecords, setAllRecords] = useState<CycleRecord[]>([]);
   const [loadingAll, setLoadingAll] = useState(false);
   const [period, setPeriod] = useState<"week" | "month">("week");
+  const [totalLocations, setTotalLocations] = useState<number>(0);
 
   /* ── Load customer names ── */
   useEffect(() => {
@@ -299,7 +300,7 @@ export default function CycleCountPage() {
     setLoading(false);
   }, [filterWh, filterStatus, filterFrom, filterTo, fetchWmsAvailQty]);
 
-  /* ── Fetch all (analytics) ── */
+  /* ── Fetch all (analytics) + total location count from WMS ── */
   const fetchAll = useCallback(async () => {
     setLoadingAll(true);
     const cutoff = new Date();
@@ -310,8 +311,31 @@ export default function CycleCountPage() {
       const json = await res.json();
       setAllRecords(json.records ?? []);
     } catch { /* silent */ }
+
+    // Fetch total occupied location count from WMS
+    if (user?.token) {
+      try {
+        const wh = filterWh !== "ALL" ? filterWh : "ST001";
+        const invRes = await fetch("/api/wms/inventory/detail", {
+          method: "POST",
+          headers: { Authorization: `Bearer ${user.token}`, "Content-Type": "application/json" },
+          body: JSON.stringify({ warehouseCode: wh, pageSize: 9999 }),
+        });
+        if (invRes.ok) {
+          const invJson = await invRes.json();
+          const list: Record<string, unknown>[] =
+            Array.isArray(invJson?.data?.list) ? invJson.data.list :
+            Array.isArray(invJson?.data)       ? invJson.data :
+            Array.isArray(invJson?.list)       ? invJson.list : [];
+          const locs = new Set(list.map((i) => String(i.locationCode ?? i.location ?? "")));
+          locs.delete("");
+          setTotalLocations(locs.size);
+        }
+      } catch { /* non-fatal */ }
+    }
+
     setLoadingAll(false);
-  }, []);
+  }, [user?.token, filterWh]);
 
   useEffect(() => {
     fetchHistory();
@@ -581,7 +605,14 @@ export default function CycleCountPage() {
     const wb = XLSX.utils.book_new();
     XLSX.utils.book_append_sheet(wb, ws, "Cycle Count");
     const date = new Date().toLocaleDateString("en-CA");
-    XLSX.writeFile(wb, `cycle-count-${date}.xlsx`);
+    const buf = XLSX.write(wb, { bookType: "xlsx", type: "array" });
+    const blob = new Blob([buf], { type: "application/octet-stream" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `cycle-count-${date}.xlsx`;
+    a.click();
+    URL.revokeObjectURL(url);
   }
 
   /* ── Warehouses from records ── */
@@ -592,6 +623,19 @@ export default function CycleCountPage() {
 
   /* ── Analytics computations ── */
   const buckets = useMemo(() => computeBuckets(allRecords, period), [allRecords, period]);
+
+  /* Daily coverage: unique locations counted per calendar date */
+  const dailyCoverage = useMemo(() => {
+    const map = new Map<string, Set<string>>();
+    for (const r of allRecords) {
+      const day = r.counted_at.slice(0, 10);
+      if (!map.has(day)) map.set(day, new Set());
+      if (r.location) map.get(day)!.add(r.location);
+    }
+    return Array.from(map.entries())
+      .sort((a, b) => b[0].localeCompare(a[0]))
+      .map(([date, locs]) => ({ date, count: locs.size }));
+  }, [allRecords]);
 
   const periodRecords = useMemo(() => {
     const cutoff = new Date();
@@ -1090,6 +1134,64 @@ export default function CycleCountPage() {
               bg="bg-purple-50"
               sub="units (adjusted records)"
             />
+          </div>
+
+          {/* Daily coverage table */}
+          <div className="bg-white rounded-xl border border-slate-200 p-4">
+            <div className="flex items-center justify-between mb-3">
+              <h3 className="text-sm font-semibold text-slate-700">
+                Daily Location Coverage
+                {totalLocations > 0 && (
+                  <span className="ml-2 text-xs font-normal text-slate-400">
+                    (Total occupied: {totalLocations.toLocaleString()} locations)
+                  </span>
+                )}
+              </h3>
+            </div>
+            {loadingAll ? (
+              <div className="flex items-center justify-center h-20 text-slate-400">
+                <Loader2 className="w-4 h-4 animate-spin mr-2" />Loading…
+              </div>
+            ) : dailyCoverage.length === 0 ? (
+              <p className="text-sm text-slate-400 text-center py-4">No data</p>
+            ) : (
+              <div className="overflow-x-auto">
+                <table className="w-full text-xs">
+                  <thead>
+                    <tr className="border-b border-slate-100">
+                      <th className="text-left pb-2 text-slate-500 font-medium">Date</th>
+                      <th className="text-right pb-2 text-slate-500 font-medium">Locations Counted</th>
+                      {totalLocations > 0 && <th className="text-right pb-2 text-slate-500 font-medium">Coverage</th>}
+                      <th className="text-right pb-2 text-slate-500 font-medium pr-1">Progress</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-slate-50">
+                    {dailyCoverage.map(({ date, count }) => {
+                      const pct = totalLocations > 0 ? Math.round((count / totalLocations) * 100) : null;
+                      return (
+                        <tr key={date}>
+                          <td className="py-1.5 font-mono text-slate-700">{date}</td>
+                          <td className="py-1.5 text-right font-semibold text-slate-800">{count.toLocaleString()}</td>
+                          {totalLocations > 0 && (
+                            <td className="py-1.5 text-right font-bold text-blue-600">{pct}%</td>
+                          )}
+                          <td className="py-1.5 pr-1">
+                            <div className="flex items-center justify-end gap-2">
+                              <div className="w-24 h-1.5 bg-slate-100 rounded-full overflow-hidden">
+                                <div
+                                  className="h-full bg-blue-500 rounded-full"
+                                  style={{ width: `${pct ?? Math.min((count / 50) * 100, 100)}%` }}
+                                />
+                              </div>
+                            </div>
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
+            )}
           </div>
 
           {/* Bar chart */}
