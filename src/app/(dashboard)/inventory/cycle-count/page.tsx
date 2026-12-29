@@ -226,6 +226,13 @@ export default function CycleCountPage() {
   const [totalLocations, setTotalLocations] = useState<number>(0);
   /* occupancyInfo → total count */
   const [locationsByType, setLocationsByType] = useState<Map<string, number>>(new Map());
+  /* locationCode → occupancyInfo type */
+  const [locationTypeMap, setLocationTypeMap] = useState<Map<string, string>>(new Map());
+  /* History: loc type filter */
+  const [filterLocType, setFilterLocType] = useState("ALL");
+  /* Analytics: date filter */
+  const [analyticFrom, setAnalyticFrom] = useState("");
+  const [analyticTo, setAnalyticTo] = useState("");
 
   /* ── Load customer names ── */
   useEffect(() => {
@@ -338,11 +345,15 @@ export default function CycleCountPage() {
         Array.isArray(d)       ? (d as unknown as Record<string, unknown>[]) :
         Array.isArray(j)       ? (j as unknown as Record<string, unknown>[]) : [];
       const typeMap = new Map<string, number>();
+      const locTypeMap = new Map<string, string>();
       for (const loc of all) {
         const type = String(loc.occupancyInfo ?? loc.locationType ?? loc.locationTypeName ?? "Unknown").trim() || "Unknown";
         typeMap.set(type, (typeMap.get(type) ?? 0) + 1);
+        const code = String(loc.locationCode ?? loc.location ?? "").trim();
+        if (code) locTypeMap.set(code, type);
       }
       setLocationsByType(typeMap);
+      setLocationTypeMap(locTypeMap);
       setTotalLocations(all.length);
     } catch { /* non-fatal */ }
   }, [user?.token, filterWh, allRecords]);
@@ -635,13 +646,29 @@ export default function CycleCountPage() {
     [records]
   );
 
-  /* ── Analytics computations ── */
-  const buckets = useMemo(() => computeBuckets(allRecords, period), [allRecords, period]);
+  /* client-side loc-type filter on top of server-fetched records */
+  const displayedRecords = useMemo(() => {
+    if (filterLocType === "ALL" || locationTypeMap.size === 0) return records;
+    return records.filter((r) => locationTypeMap.get(r.location) === filterLocType);
+  }, [records, filterLocType, locationTypeMap]);
 
-  /* Daily coverage: unique locations counted per calendar date */
+  /* ── Analytics computations ── */
+  /* Analytics records filtered by date range */
+  const analyticRecords = useMemo(() => {
+    return allRecords.filter((r) => {
+      const day = r.counted_at.slice(0, 10);
+      if (analyticFrom && day < analyticFrom) return false;
+      if (analyticTo && day > analyticTo) return false;
+      return true;
+    });
+  }, [allRecords, analyticFrom, analyticTo]);
+
+  const buckets = useMemo(() => computeBuckets(analyticRecords, period), [analyticRecords, period]);
+
+  /* Daily coverage: unique locations counted per date, filtered by date range */
   const dailyCoverage = useMemo(() => {
     const map = new Map<string, Set<string>>();
-    for (const r of allRecords) {
+    for (const r of analyticRecords) {
       const day = r.counted_at.slice(0, 10);
       if (!map.has(day)) map.set(day, new Set());
       if (r.location) map.get(day)!.add(r.location);
@@ -649,25 +676,33 @@ export default function CycleCountPage() {
     return Array.from(map.entries())
       .sort((a, b) => b[0].localeCompare(a[0]))
       .map(([date, locs]) => ({ date, count: locs.size }));
-  }, [allRecords]);
+  }, [analyticRecords]);
 
-  /* Type breakdown: totalLocations by type vs counted unique locs (all-time) */
+  /* Type breakdown: WMS total per type + how many unique locs counted (filtered) */
   const typeBreakdown = useMemo(() => {
     if (locationsByType.size === 0) return [];
-    // All unique counted locations across all records
-    const countedLocs = new Set(allRecords.map((r) => r.location).filter(Boolean));
-    // We don't have type per counted location — show total WMS counts by type
+    const countedByType = new Map<string, Set<string>>();
+    for (const r of analyticRecords) {
+      if (!r.location) continue;
+      const type = locationTypeMap.get(r.location) ?? "Unknown";
+      if (!countedByType.has(type)) countedByType.set(type, new Set());
+      countedByType.get(type)!.add(r.location);
+    }
     return Array.from(locationsByType.entries())
       .sort((a, b) => b[1] - a[1])
-      .map(([type, total]) => ({ type, total }));
-  }, [locationsByType, allRecords]);
+      .map(([type, total]) => ({
+        type,
+        total,
+        counted: countedByType.get(type)?.size ?? 0,
+      }));
+  }, [locationsByType, locationTypeMap, analyticRecords]);
 
   const periodRecords = useMemo(() => {
     const cutoff = new Date();
     if (period === "week") cutoff.setDate(cutoff.getDate() - 56); // 8 weeks
     else cutoff.setMonth(cutoff.getMonth() - 6);
-    return allRecords.filter((r) => new Date(r.counted_at) >= cutoff);
-  }, [allRecords, period]);
+    return analyticRecords.filter((r) => new Date(r.counted_at) >= cutoff);
+  }, [analyticRecords, period]);
 
   const kpi = useMemo(() => {
     const countable = periodRecords.filter((r) => r.status !== "EMPTY");
@@ -747,6 +782,25 @@ export default function CycleCountPage() {
                 <ChevronDown className="absolute right-2.5 top-2.5 w-3.5 h-3.5 text-slate-400 pointer-events-none" />
               </div>
             </div>
+            {/* Location Type */}
+            {locationTypeMap.size > 0 && (
+              <div className="flex flex-col gap-1">
+                <label className="text-xs font-semibold text-slate-500">Loc Type</label>
+                <div className="relative">
+                  <select
+                    value={filterLocType}
+                    onChange={(e) => setFilterLocType(e.target.value)}
+                    className="appearance-none pl-3 pr-8 py-2 rounded-lg border border-slate-200 text-sm text-slate-700 bg-white focus:outline-none focus:ring-2 focus:ring-blue-200"
+                  >
+                    <option value="ALL">All Types</option>
+                    {Array.from(locationsByType.keys()).sort().map((t) => (
+                      <option key={t} value={t}>{t}</option>
+                    ))}
+                  </select>
+                  <ChevronDown className="absolute right-2.5 top-2.5 w-3.5 h-3.5 text-slate-400 pointer-events-none" />
+                </div>
+              </div>
+            )}
             {/* Date from */}
             <div className="flex flex-col gap-1">
               <label className="text-xs font-semibold text-slate-500">From</label>
@@ -772,7 +826,7 @@ export default function CycleCountPage() {
               <Filter className="w-3.5 h-3.5" />Apply
             </button>
             <button
-              onClick={() => { setFilterWh("ALL"); setFilterStatus("ALL"); setFilterFrom(""); setFilterTo(""); }}
+              onClick={() => { setFilterWh("ALL"); setFilterStatus("ALL"); setFilterFrom(""); setFilterTo(""); setFilterLocType("ALL"); }}
               className="px-3 py-2 rounded-lg text-sm text-slate-500 hover:text-slate-700 transition-colors"
             >
               Clear
@@ -799,7 +853,7 @@ export default function CycleCountPage() {
             <div className="flex items-center justify-center h-48 text-slate-400">
               <Loader2 className="w-6 h-6 animate-spin mr-2" />Loading…
             </div>
-          ) : records.length === 0 ? (
+          ) : displayedRecords.length === 0 ? (
             <div className="flex flex-col items-center justify-center h-48 text-slate-400">
               <ClipboardList className="w-10 h-10 mb-2 opacity-30" />
               <p className="text-sm">No cycle count records found.</p>
@@ -827,7 +881,7 @@ export default function CycleCountPage() {
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-slate-100">
-                    {records.map((r) => {
+                    {displayedRecords.map((r) => {
                       const effSys = effectiveSysQty(r);
                       const effDiff = r.counted_qty - effSys;
                       const effStatus: Status = r.status === "EMPTY" ? "EMPTY"
@@ -1130,6 +1184,26 @@ export default function CycleCountPage() {
             </button>
           </div>
 
+          {/* Analytics date filter */}
+          <div className="flex flex-wrap gap-3 items-end">
+            <div className="flex flex-col gap-1">
+              <label className="text-xs font-semibold text-slate-500">From</label>
+              <input type="date" value={analyticFrom} onChange={(e) => setAnalyticFrom(e.target.value)}
+                className="px-3 py-2 rounded-lg border border-slate-200 text-sm text-slate-700 focus:outline-none focus:ring-2 focus:ring-blue-200" />
+            </div>
+            <div className="flex flex-col gap-1">
+              <label className="text-xs font-semibold text-slate-500">To</label>
+              <input type="date" value={analyticTo} onChange={(e) => setAnalyticTo(e.target.value)}
+                className="px-3 py-2 rounded-lg border border-slate-200 text-sm text-slate-700 focus:outline-none focus:ring-2 focus:ring-blue-200" />
+            </div>
+            {(analyticFrom || analyticTo) && (
+              <button onClick={() => { setAnalyticFrom(""); setAnalyticTo(""); }}
+                className="px-3 py-2 rounded-lg text-sm text-slate-500 hover:text-slate-700 transition-colors">
+                Clear
+              </button>
+            )}
+          </div>
+
           {/* KPI cards */}
           <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
             <KpiCard
@@ -1169,11 +1243,14 @@ export default function CycleCountPage() {
                 <span className="ml-2 text-xs font-normal text-slate-400">(총 {totalLocations.toLocaleString()} 로케이션)</span>
               </h3>
               <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-4">
-                {typeBreakdown.map(({ type, total }) => (
+                {typeBreakdown.map(({ type, total, counted }) => (
                   <div key={type} className="rounded-lg bg-slate-50 border border-slate-100 px-3 py-2">
                     <p className="text-xs text-slate-500 truncate">{type}</p>
-                    <p className="text-lg font-bold text-slate-800">{total.toLocaleString()}</p>
-                    <p className="text-xs text-slate-400">{Math.round((total / totalLocations) * 100)}% of total</p>
+                    <p className="text-lg font-bold text-slate-800">{counted.toLocaleString()} <span className="text-xs font-normal text-slate-400">/ {total.toLocaleString()}</span></p>
+                    <div className="mt-1 h-1.5 bg-slate-200 rounded-full overflow-hidden">
+                      <div className="h-full bg-blue-500 rounded-full" style={{ width: `${total > 0 ? Math.min(Math.round((counted / total) * 100), 100) : 0}%` }} />
+                    </div>
+                    <p className="text-xs text-blue-600 font-semibold mt-0.5">{total > 0 ? Math.round((counted / total) * 100) : 0}%</p>
                   </div>
                 ))}
               </div>
