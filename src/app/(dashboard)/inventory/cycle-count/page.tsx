@@ -354,8 +354,8 @@ export default function CycleCountPage() {
   }, [tab, allRecords.length, fetchAll]);
 
   useEffect(() => {
-    if (tab === "analytics" && user?.token && totalLocations === 0) fetchLocationMaster();
-  }, [tab, user?.token, totalLocations, fetchLocationMaster]);
+    if (tab === "analytics" && user?.token) fetchLocationMaster();
+  }, [tab, user?.token, fetchLocationMaster]);
 
   /* ── Effective system qty (WMS available if loaded, else stored system_qty) ── */
   function effectiveSysQty(rec: CycleRecord): number {
@@ -1121,7 +1121,7 @@ export default function CycleCountPage() {
             ))}
             {loadingAll && <Loader2 className="w-4 h-4 animate-spin text-slate-400 ml-2" />}
             <button
-              onClick={() => { setAllRecords([]); fetchAll(); }}
+              onClick={() => { setAllRecords([]); setLocationsByType(new Map()); setTotalLocations(0); fetchAll(); fetchLocationMaster(); }}
               className="ml-auto flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-slate-200 hover:bg-slate-50 text-sm text-slate-600 transition-colors"
             >
               <RefreshCw className="w-3.5 h-3.5" />Refresh
