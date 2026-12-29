@@ -608,8 +608,21 @@ export default function CycleCountPage() {
   }
 
   /* ── Excel download ── */
-  function downloadExcel() {
-    const rows = records.map((r) => ({
+  async function downloadExcel() {
+    // Fetch all matching records (not limited to current page) with current filters
+    const p = new URLSearchParams({ limit: "10000" });
+    if (filterWh !== "ALL") p.set("warehouseCode", filterWh);
+    if (filterStatus !== "ALL") p.set("status", filterStatus);
+    if (filterFrom) p.set("dateFrom", filterFrom);
+    if (filterTo) p.set("dateTo", filterTo);
+    let allRecs: CycleRecord[] = records;
+    try {
+      const res = await fetch(`/api/cycle-count?${p}`);
+      const json = await res.json();
+      if (Array.isArray(json.records)) allRecs = json.records;
+    } catch { /* fall back to current records */ }
+
+    const rows = allRecs.map((r) => ({
       "Date/Time": fmt(r.counted_at),
       "Customer Code": r.customer_code ?? "",
       "Customer Name": r.customer_code ? (custNames[r.customer_code] ?? "") : "",

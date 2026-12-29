@@ -23,7 +23,7 @@ export async function GET(req: NextRequest) {
   const status = sp.get("status");
   const dateFrom = sp.get("dateFrom");
   const dateTo = sp.get("dateTo");
-  const limit = Math.min(parseInt(sp.get("limit") ?? "500"), 2000);
+  const limit = Math.min(parseInt(sp.get("limit") ?? "500"), 10000);
   const offset = parseInt(sp.get("offset") ?? "0");
 
   let q = client
