@@ -316,31 +316,25 @@ export default function CycleCountPage() {
     setLoadingAll(false);
   }, []);
 
-  /* ── Fetch location master from WMS (separate so it reruns when token available) ── */
+  /* ── Fetch location master from WMS ── */
   const fetchLocationMaster = useCallback(async () => {
     if (!user?.token) return;
     const wh = filterWh !== "ALL" ? filterWh : "ST001";
     const headers = { Authorization: `Bearer ${user.token}`, "Content-Type": "application/json" };
-    const all: Record<string, unknown>[] = [];
-    const PAGE = 500;
-    let page = 1;
     try {
-      while (true) {
-        const res = await fetch("/api/wms/warehouse/location/list", {
-          method: "POST",
-          headers,
-          body: JSON.stringify({ page, pageSize: PAGE, warehouseCode: wh }),
-        });
-        if (!res.ok) break;
-        const j = await res.json().catch(() => ({}));
-        const chunk: Record<string, unknown>[] =
-          Array.isArray(j?.data?.list) ? j.data.list :
-          Array.isArray(j?.data)       ? j.data : [];
-        all.push(...chunk);
-        const total = Number(j?.data?.total ?? j?.total ?? 0);
-        if (all.length >= total || chunk.length < PAGE) break;
-        page++;
-      }
+      const res = await fetch("/api/wms/warehouse/location/list", {
+        method: "POST",
+        headers,
+        body: JSON.stringify({ page: 1, pageSize: 9999, warehouseCode: wh, search: "", sortField: "WarehouseCode", sortDir: "asc" }),
+      });
+      if (!res.ok) return;
+      const text = await res.text();
+      const j = text.trim() ? JSON.parse(text) : {};
+      const d = j?.data as Record<string, unknown> | undefined;
+      const all: Record<string, unknown>[] =
+        Array.isArray(d?.list) ? (d!.list as Record<string, unknown>[]) :
+        Array.isArray(d)       ? (d as unknown as Record<string, unknown>[]) :
+        Array.isArray(j)       ? (j as unknown as Record<string, unknown>[]) : [];
       const typeMap = new Map<string, number>();
       for (const loc of all) {
         const type = String(loc.occupancyInfo ?? loc.locationType ?? loc.locationTypeName ?? "Unknown").trim() || "Unknown";
