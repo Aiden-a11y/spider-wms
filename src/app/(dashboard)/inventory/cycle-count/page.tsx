@@ -302,7 +302,7 @@ export default function CycleCountPage() {
     setLoading(false);
   }, [filterWh, filterStatus, filterFrom, filterTo, fetchWmsAvailQty]);
 
-  /* ── Fetch all (analytics) + total location count from WMS ── */
+  /* ── Fetch all (analytics) ── */
   const fetchAll = useCallback(async () => {
     setLoadingAll(true);
     const cutoff = new Date();
@@ -313,42 +313,42 @@ export default function CycleCountPage() {
       const json = await res.json();
       setAllRecords(json.records ?? []);
     } catch { /* silent */ }
-
-    // Fetch location master (all locations by type) from WMS
-    if (user?.token) {
-      try {
-        const wh = filterWh !== "ALL" ? filterWh : "ST001";
-        const headers = { Authorization: `Bearer ${user.token}`, "Content-Type": "application/json" };
-        const all: Record<string, unknown>[] = [];
-        const PAGE = 500;
-        let page = 1;
-        while (true) {
-          const res = await fetch("/api/wms/warehouse/location/list", {
-            method: "POST",
-            headers,
-            body: JSON.stringify({ page, pageSize: PAGE, warehouseCode: wh }),
-          });
-          if (!res.ok) break;
-          const j = await res.json().catch(() => ({}));
-          const chunk: Record<string, unknown>[] =
-            Array.isArray(j?.data?.list) ? j.data.list :
-            Array.isArray(j?.data) ? j.data : [];
-          all.push(...chunk);
-          const total = Number(j?.data?.total ?? j?.total ?? 0);
-          if (all.length >= total || chunk.length < PAGE) break;
-          page++;
-        }
-        const typeMap = new Map<string, number>();
-        for (const loc of all) {
-          const type = String(loc.occupancyInfo ?? loc.locationType ?? loc.locationTypeName ?? "Unknown").trim() || "Unknown";
-          typeMap.set(type, (typeMap.get(type) ?? 0) + 1);
-        }
-        setLocationsByType(typeMap);
-        setTotalLocations(all.length);
-      } catch { /* non-fatal */ }
-    }
-
     setLoadingAll(false);
+  }, []);
+
+  /* ── Fetch location master from WMS (separate so it reruns when token available) ── */
+  const fetchLocationMaster = useCallback(async () => {
+    if (!user?.token) return;
+    const wh = filterWh !== "ALL" ? filterWh : "ST001";
+    const headers = { Authorization: `Bearer ${user.token}`, "Content-Type": "application/json" };
+    const all: Record<string, unknown>[] = [];
+    const PAGE = 500;
+    let page = 1;
+    try {
+      while (true) {
+        const res = await fetch("/api/wms/warehouse/location/list", {
+          method: "POST",
+          headers,
+          body: JSON.stringify({ page, pageSize: PAGE, warehouseCode: wh }),
+        });
+        if (!res.ok) break;
+        const j = await res.json().catch(() => ({}));
+        const chunk: Record<string, unknown>[] =
+          Array.isArray(j?.data?.list) ? j.data.list :
+          Array.isArray(j?.data)       ? j.data : [];
+        all.push(...chunk);
+        const total = Number(j?.data?.total ?? j?.total ?? 0);
+        if (all.length >= total || chunk.length < PAGE) break;
+        page++;
+      }
+      const typeMap = new Map<string, number>();
+      for (const loc of all) {
+        const type = String(loc.occupancyInfo ?? loc.locationType ?? loc.locationTypeName ?? "Unknown").trim() || "Unknown";
+        typeMap.set(type, (typeMap.get(type) ?? 0) + 1);
+      }
+      setLocationsByType(typeMap);
+      setTotalLocations(all.length);
+    } catch { /* non-fatal */ }
   }, [user?.token, filterWh]);
 
   useEffect(() => {
@@ -358,6 +358,10 @@ export default function CycleCountPage() {
   useEffect(() => {
     if (tab === "analytics" && allRecords.length === 0) fetchAll();
   }, [tab, allRecords.length, fetchAll]);
+
+  useEffect(() => {
+    if (tab === "analytics" && user?.token && totalLocations === 0) fetchLocationMaster();
+  }, [tab, user?.token, totalLocations, fetchLocationMaster]);
 
   /* ── Effective system qty (WMS available if loaded, else stored system_qty) ── */
   function effectiveSysQty(rec: CycleRecord): number {
