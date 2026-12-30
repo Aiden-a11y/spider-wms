@@ -328,8 +328,8 @@ export default function CycleCountPage() {
   /* ── Fetch location master from WMS ── */
   const fetchLocationMaster = useCallback(async () => {
     if (!user?.token) return;
-    const whFromRecords = records.length > 0 ? records[0].warehouse_code : (allRecords.length > 0 ? allRecords[0].warehouse_code : "STOO1");
-    const wh = filterWh !== "ALL" ? filterWh : whFromRecords;
+    // WMS location API uses "STOO1" (letter O's), not "ST001" (zeros) from Supabase
+    const wh = "STOO1";
     const headers = { Authorization: `Bearer ${user.token}`, "Content-Type": "application/json" };
     try {
       const res = await fetch("/api/wms/warehouse/location/list", {
@@ -357,7 +357,7 @@ export default function CycleCountPage() {
       setLocationTypeMap(locTypeMap);
       setTotalLocations(all.length);
     } catch { /* non-fatal */ }
-  }, [user?.token, filterWh, records, allRecords]);
+  }, [user?.token]);
 
   useEffect(() => {
     fetchHistory();
