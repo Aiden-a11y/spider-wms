@@ -328,8 +328,7 @@ export default function CycleCountPage() {
   /* ── Fetch location master from WMS ── */
   const fetchLocationMaster = useCallback(async () => {
     if (!user?.token) return;
-    // Derive warehouse from loaded records; fall back to "STOO1"
-    const whFromRecords = allRecords.length > 0 ? allRecords[0].warehouse_code : "STOO1";
+    const whFromRecords = records.length > 0 ? records[0].warehouse_code : (allRecords.length > 0 ? allRecords[0].warehouse_code : "STOO1");
     const wh = filterWh !== "ALL" ? filterWh : whFromRecords;
     const headers = { Authorization: `Bearer ${user.token}`, "Content-Type": "application/json" };
     try {
@@ -358,7 +357,7 @@ export default function CycleCountPage() {
       setLocationTypeMap(locTypeMap);
       setTotalLocations(all.length);
     } catch { /* non-fatal */ }
-  }, [user?.token, filterWh, allRecords]);
+  }, [user?.token, filterWh, records, allRecords]);
 
   useEffect(() => {
     fetchHistory();
@@ -369,8 +368,8 @@ export default function CycleCountPage() {
   }, [tab, allRecords.length, fetchAll]);
 
   useEffect(() => {
-    if (tab === "analytics" && user?.token && allRecords.length > 0) fetchLocationMaster();
-  }, [tab, user?.token, allRecords.length, fetchLocationMaster]);
+    if (user?.token && locationTypeMap.size === 0) fetchLocationMaster();
+  }, [user?.token, locationTypeMap.size, fetchLocationMaster]);
 
   /* ── Effective system qty (WMS available if loaded, else stored system_qty) ── */
   function effectiveSysQty(rec: CycleRecord): number {
