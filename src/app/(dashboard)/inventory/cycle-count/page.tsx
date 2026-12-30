@@ -510,6 +510,7 @@ export default function CycleCountPage() {
             body: JSON.stringify({
               warehouseCode: rec.warehouse_code,
               customerCode: finalCust || undefined,
+              locationCode: rec.location.replace(/-/g, ""),
               pageSize: 9999,
             }),
           });
@@ -520,10 +521,12 @@ export default function CycleCountPage() {
               Array.isArray(invJson?.data)       ? invJson.data :
               Array.isArray(invJson?.list)       ? invJson.list : [];
 
-            // Filter to same location, exclude the SKU we just adjusted
+            // Normalize location codes for comparison (WMS may omit dashes)
+            const normLoc = (s: string) => s.replace(/[-_\s]/g, "").toUpperCase();
+            const recLocNorm = normLoc(rec.location);
             const locationItems = invList.filter((item) => {
-              const locCode = String(item.locationCode ?? item.location ?? "");
-              return locCode === rec.location;
+              const locCode = String(item.locationCode ?? item.location ?? item.remark ?? "");
+              return normLoc(locCode) === recLocNorm;
             });
 
             // Find SKUs in WMS that have no cycle_count record in this session at this location
