@@ -479,13 +479,7 @@ export default function CycleCountPage() {
         warehouseCode: rec.warehouse_code,
         adjustQty:     finalQty,
         adjustType:    "N",
-        expireDate:    (() => {
-          if (!rec.expire_date) return "";
-          // Supabase stores YYYY-MM-DD; WMS needs MMDDYYYY
-          const parts = rec.expire_date.split("-");
-          if (parts.length === 3) return parts[1] + parts[2] + parts[0];
-          return rec.expire_date.replace(/-/g, "");
-        })(),
+        expireDate:    rec.expire_date ? rec.expire_date.replace(/-/g, "") : "",
         itemCondition: "GOOD",
         lotNo:         rec.lot ?? "",
         productSku:    rec.sku,
