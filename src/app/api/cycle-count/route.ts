@@ -24,26 +24,38 @@ export async function GET(req: NextRequest) {
   const dateFrom = sp.get("dateFrom");
   const dateTo = sp.get("dateTo");
   const limit = Math.min(parseInt(sp.get("limit") ?? "500"), 10000);
-  const offset = parseInt(sp.get("offset") ?? "0");
 
-  let q = client
-    .from("cycle_count")
-    .select("*")
-    .order("counted_at", { ascending: false });
-
-  if (warehouseCode) q = q.eq("warehouse_code", warehouseCode);
-  if (status && status !== "ALL") q = q.eq("status", status);
-  if (dateFrom) q = q.gte("counted_at", dateFrom);
-  if (dateTo) {
-    const end = new Date(dateTo);
-    end.setDate(end.getDate() + 1);
-    q = q.lt("counted_at", end.toISOString());
+  function buildQuery(from: number, to: number) {
+    let q = client!
+      .from("cycle_count")
+      .select("*")
+      .order("counted_at", { ascending: false });
+    if (warehouseCode) q = q.eq("warehouse_code", warehouseCode);
+    if (status && status !== "ALL") q = q.eq("status", status);
+    if (dateFrom) q = q.gte("counted_at", dateFrom);
+    if (dateTo) {
+      const end = new Date(dateTo);
+      end.setDate(end.getDate() + 1);
+      q = q.lt("counted_at", end.toISOString());
+    }
+    return q.range(from, to);
   }
-  q = q.range(offset, offset + limit - 1);
 
-  const { data, error } = await q;
-  if (error) return NextResponse.json({ error: error.message }, { status: 500 });
-  return NextResponse.json({ records: data ?? [] });
+  // Supabase caps at 1000 rows per request — paginate to collect up to `limit`
+  const PAGE = 1000;
+  const all: Record<string, unknown>[] = [];
+  let offset = 0;
+  while (all.length < limit) {
+    const take = Math.min(PAGE, limit - all.length);
+    const { data, error } = await buildQuery(offset, offset + take - 1);
+    if (error) return NextResponse.json({ error: error.message }, { status: 500 });
+    if (!data || data.length === 0) break;
+    all.push(...data);
+    if (data.length < take) break;
+    offset += take;
+  }
+
+  return NextResponse.json({ records: all });
 }
 
 export async function PATCH(req: NextRequest) {
