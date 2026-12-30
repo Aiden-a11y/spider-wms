@@ -218,7 +218,7 @@ export default function CycleCountPage() {
   const [modalCustCode, setModalCustCode] = useState("");
   const [passcode, setPasscode] = useState("");
   const [passcodeError, setPasscodeError] = useState(false);
-  const [zeroUnscanned, setZeroUnscanned] = useState(false);
+  const [zeroUnscanned, setZeroUnscanned] = useState(true);
 
   /* ── Analytics state ── */
   const [allRecords, setAllRecords] = useState<CycleRecord[]>([]);
@@ -409,22 +409,18 @@ export default function CycleCountPage() {
     setModalCustCode("");
     setPasscode("");
     setPasscodeError(false);
-    setZeroUnscanned(false);
+    setZeroUnscanned(true);
   }
 
   function handlePasscodeSubmit() {
-    if (passcode === "2025") {
-      const id = confirmRec!.id;
-      const qty = modalAction === "adjust" ? (parseInt(adjustQtyInput) || confirmRec!.difference) : 0;
-      const custCode = modalCustCode.trim() || confirmRec!.customer_code || "";
-      const doZero = zeroUnscanned;
-      closeModal();
-      if (modalAction === "keep") keepAsIs(id);
-      else markAdjusted(id, qty, custCode, doZero);
-    } else {
-      setPasscodeError(true);
-      setPasscode("");
-    }
+    // Passcode step removed — Next button now submits directly
+    const id = confirmRec!.id;
+    const qty = modalAction === "adjust" ? (parseInt(adjustQtyInput) || confirmRec!.difference) : 0;
+    const custCode = modalCustCode.trim() || confirmRec!.customer_code || "";
+    const doZero = zeroUnscanned;
+    closeModal();
+    if (modalAction === "keep") keepAsIs(id);
+    else markAdjusted(id, qty, custCode, doZero);
   }
 
   /* ── Mark adjusted (+ WMS inventory adjust) ── */
@@ -1176,7 +1172,7 @@ export default function CycleCountPage() {
                     Cancel
                   </button>
                   <button
-                    onClick={() => setModalStep("passcode")}
+                    onClick={() => handlePasscodeSubmit()}
                     disabled={(modalAction === "adjust" && adjustQtyInput === "") || (!confirmRec.customer_code && !modalCustCode)}
                     className="flex-1 px-4 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-500 text-white text-sm font-semibold transition-colors disabled:opacity-50"
                   >
