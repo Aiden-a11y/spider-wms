@@ -467,12 +467,12 @@ export default function CycleCountPage() {
         locationCode:  locationCodeClean,
         adjustQty:     finalQty,
         adjustType:    "N",
-        expireDate:    rec.expire_date ? rec.expire_date.replace(/-/g, "") : "",
+        expireDate:    rec.expire_date ? rec.expire_date.replace(/-/g, "") : undefined,
         itemCondition: "GOOD",
-        lotNo:         rec.lot ?? "",
+        lotNo:         rec.lot || undefined,
         productSku:    rec.sku,
         remark:        `Cycle count adjustment by ${user.userId ?? "manager"}`,
-        serialNo:      "",
+        serialNo:      undefined,
       };
       if (warehouseCd) adjustPayload.warehouseCd = warehouseCd;
       Object.keys(adjustPayload).forEach((k) => adjustPayload[k] === undefined && delete adjustPayload[k]);
