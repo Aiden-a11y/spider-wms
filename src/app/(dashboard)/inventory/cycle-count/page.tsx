@@ -460,9 +460,11 @@ export default function CycleCountPage() {
       // Step 2: inventory/adjust with user-specified qty and customer
       const finalQty = adjustQty !== undefined ? adjustQty : rec.difference;
       const finalCust = overrideCustCode ?? rec.customer_code ?? "";
+      const locationCodeClean = rec.location.replace(/-/g, "");
       const adjustPayload: Record<string, unknown> = {
         customerCode:  finalCust,
         warehouseCode: rec.warehouse_code,
+        locationCode:  locationCodeClean,
         adjustQty:     finalQty,
         adjustType:    "N",
         expireDate:    rec.expire_date ? rec.expire_date.replace(/-/g, "") : "",
