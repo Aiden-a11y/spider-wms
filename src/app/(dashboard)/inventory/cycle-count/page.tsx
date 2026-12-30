@@ -805,24 +805,22 @@ export default function CycleCountPage() {
               </div>
             </div>
             {/* Location Type */}
-            {locationTypeMap.size > 0 && (
-              <div className="flex flex-col gap-1">
-                <label className="text-xs font-semibold text-slate-500">Loc Type</label>
-                <div className="relative">
-                  <select
-                    value={filterLocType}
-                    onChange={(e) => setFilterLocType(e.target.value)}
-                    className="appearance-none pl-3 pr-8 py-2 rounded-lg border border-slate-200 text-sm text-slate-700 bg-white focus:outline-none focus:ring-2 focus:ring-blue-200"
-                  >
-                    <option value="ALL">All Types</option>
-                    {Array.from(locationsByType.keys()).sort().map((t) => (
-                      <option key={t} value={t}>{t}</option>
-                    ))}
-                  </select>
-                  <ChevronDown className="absolute right-2.5 top-2.5 w-3.5 h-3.5 text-slate-400 pointer-events-none" />
-                </div>
+            <div className="flex flex-col gap-1">
+              <label className="text-xs font-semibold text-slate-500">Loc Type</label>
+              <div className="relative">
+                <select
+                  value={filterLocType}
+                  onChange={(e) => { setFilterLocType(e.target.value); setCurrentPage(1); }}
+                  className="appearance-none pl-3 pr-8 py-2 rounded-lg border border-slate-200 text-sm text-slate-700 bg-white focus:outline-none focus:ring-2 focus:ring-blue-200"
+                >
+                  <option value="ALL">All Types</option>
+                  {Array.from(locationsByType.keys()).sort().map((t) => (
+                    <option key={t} value={t}>{t}</option>
+                  ))}
+                </select>
+                <ChevronDown className="absolute right-2.5 top-2.5 w-3.5 h-3.5 text-slate-400 pointer-events-none" />
               </div>
-            )}
+            </div>
             {/* Date from */}
             <div className="flex flex-col gap-1">
               <label className="text-xs font-semibold text-slate-500">From</label>
@@ -911,6 +909,7 @@ export default function CycleCountPage() {
                       <th className="px-4 py-3 whitespace-nowrap">Customer</th>
                       <th className="px-4 py-3 whitespace-nowrap">Warehouse</th>
                       <th className="px-4 py-3 whitespace-nowrap">Location</th>
+                      <th className="px-4 py-3 whitespace-nowrap">Occ Type</th>
                       <th className="px-4 py-3 whitespace-nowrap">SKU</th>
                       <th className="px-4 py-3 whitespace-nowrap">Product</th>
                       <th className="px-4 py-3 whitespace-nowrap">LOT</th>
@@ -944,6 +943,9 @@ export default function CycleCountPage() {
                         </td>
                         <td className="px-4 py-3 font-mono text-xs text-slate-600 whitespace-nowrap">{r.warehouse_code}</td>
                         <td className="px-4 py-3 font-mono text-xs text-slate-800 whitespace-nowrap">{r.location}</td>
+                        <td className="px-4 py-3 text-xs text-slate-500 whitespace-nowrap">
+                          {locationTypeMap.get(r.location) ?? <span className="text-slate-300">—</span>}
+                        </td>
                         <td className="px-4 py-3 font-mono text-xs font-semibold text-slate-800 whitespace-nowrap">
                           {r.status === "EMPTY" ? (
                             <span className="text-slate-400 italic">Empty location</span>
