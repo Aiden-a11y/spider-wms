@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useEffect, useCallback, useMemo } from "react";
+import { buildLocationOccupancyLookup, getLocationOccupancyInfo } from "@/lib/wms";
 import { useAuth } from "@/contexts/auth-context";
 import {
   CheckCircle2, AlertCircle, TrendingUp, ClipboardList,
@@ -345,17 +346,17 @@ export default function CycleCountPage() {
         Array.isArray(d?.list) ? (d!.list as Record<string, unknown>[]) :
         Array.isArray(d)       ? (d as unknown as Record<string, unknown>[]) :
         Array.isArray(j)       ? (j as unknown as Record<string, unknown>[]) : [];
+      // Use shared wms.ts lookup builder (handles zone/aisle/bay/level/position keys)
+      const occupancyLookup = buildLocationOccupancyLookup(all);
+      setLocationTypeMap(occupancyLookup);
+      setTotalLocations(all.length);
+      // Build type→count for analytics
       const typeMap = new Map<string, number>();
-      const locTypeMap = new Map<string, string>();
       for (const loc of all) {
-        const type = String(loc.occupancyInfo ?? loc.locationType ?? loc.locationTypeName ?? "Unknown").trim() || "Unknown";
-        typeMap.set(type, (typeMap.get(type) ?? 0) + 1);
-        const code = String(loc.locationCode ?? loc.location ?? "").trim();
-        if (code) locTypeMap.set(code, type);
+        const type = String(loc.occupancyInfo ?? "").trim();
+        if (type) typeMap.set(type, (typeMap.get(type) ?? 0) + 1);
       }
       setLocationsByType(typeMap);
-      setLocationTypeMap(locTypeMap);
-      setTotalLocations(all.length);
     } catch { /* non-fatal */ }
   }, [user?.token]);
 
@@ -663,7 +664,7 @@ export default function CycleCountPage() {
   /* client-side loc-type filter + pagination */
   const filteredRecords = useMemo(() => {
     if (filterLocType === "ALL" || locationTypeMap.size === 0) return records;
-    return records.filter((r) => locationTypeMap.get(r.location) === filterLocType);
+    return records.filter((r) => getLocationOccupancyInfo(locationTypeMap, { location: r.location, locationCode: r.location }) === filterLocType);
   }, [records, filterLocType, locationTypeMap]);
 
   const totalPages = Math.max(1, Math.ceil(filteredRecords.length / pageSize));
@@ -705,7 +706,7 @@ export default function CycleCountPage() {
     const countedByType = new Map<string, Set<string>>();
     for (const r of analyticRecords) {
       if (!r.location) continue;
-      const type = locationTypeMap.get(r.location) ?? "Unknown";
+      const type = getLocationOccupancyInfo(locationTypeMap, { location: r.location, locationCode: r.location }) || "Unknown";
       if (!countedByType.has(type)) countedByType.set(type, new Set());
       countedByType.get(type)!.add(r.location);
     }
@@ -943,7 +944,7 @@ export default function CycleCountPage() {
                         <td className="px-4 py-3 font-mono text-xs text-slate-600 whitespace-nowrap">{r.warehouse_code}</td>
                         <td className="px-4 py-3 font-mono text-xs text-slate-800 whitespace-nowrap">{r.location}</td>
                         <td className="px-4 py-3 text-xs text-slate-500 whitespace-nowrap">
-                          {locationTypeMap.get(r.location) ?? <span className="text-slate-300">—</span>}
+                          {getLocationOccupancyInfo(locationTypeMap, { location: r.location, locationCode: r.location }) || <span className="text-slate-300">—</span>}
                         </td>
                         <td className="px-4 py-3 font-mono text-xs font-semibold text-slate-800 whitespace-nowrap">
                           {r.status === "EMPTY" ? (
