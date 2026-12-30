@@ -295,7 +295,7 @@ export default function CycleCountPage() {
   /* ── Fetch history ── */
   const fetchHistory = useCallback(async () => {
     setLoading(true);
-    const p = new URLSearchParams({ limit: "500" });
+    const p = new URLSearchParams({ limit: "10000" });
     if (filterWh !== "ALL") p.set("warehouseCode", filterWh);
     if (filterStatus !== "ALL") p.set("status", filterStatus);
     if (filterFrom) p.set("dateFrom", filterFrom);
