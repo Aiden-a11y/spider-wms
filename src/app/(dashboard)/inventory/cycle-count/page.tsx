@@ -389,7 +389,7 @@ export default function CycleCountPage() {
     setModalCustCode(rec.customer_code ?? "");
     setPasscode("");
     setPasscodeError(false);
-    setZeroUnscanned(false);
+    setZeroUnscanned(true);
   }
 
   function handleKeepClick(rec: CycleRecord) {
@@ -400,7 +400,7 @@ export default function CycleCountPage() {
     setModalCustCode(rec.customer_code ?? "");
     setPasscode("");
     setPasscodeError(false);
-    setZeroUnscanned(false);
+    setZeroUnscanned(true);
   }
 
   function closeModal() {
