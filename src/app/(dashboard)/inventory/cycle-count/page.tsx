@@ -220,6 +220,20 @@ export default function CycleCountPage() {
   const [passcodeError, setPasscodeError] = useState(false);
   const [zeroUnscanned, setZeroUnscanned] = useState(true);
 
+  /* ── Inline expire_date edit ── */
+  const [editingExpireId, setEditingExpireId] = useState<string | null>(null);
+  const [editingExpireVal, setEditingExpireVal] = useState("");
+
+  async function saveExpireDate(id: string, value: string) {
+    await fetch(`/api/cycle-count?id=${id}`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ expire_date: value || null }),
+    });
+    setRecords((prev) => prev.map((r) => r.id === id ? { ...r, expire_date: value || null } : r));
+    setEditingExpireId(null);
+  }
+
   /* ── Analytics state ── */
   const [allRecords, setAllRecords] = useState<CycleRecord[]>([]);
   const [loadingAll, setLoadingAll] = useState(false);
@@ -465,7 +479,13 @@ export default function CycleCountPage() {
         warehouseCode: rec.warehouse_code,
         adjustQty:     finalQty,
         adjustType:    "N",
-        expireDate:    rec.expire_date ? rec.expire_date.replace(/-/g, "") : "",
+        expireDate:    (() => {
+          if (!rec.expire_date) return "";
+          // Supabase stores YYYY-MM-DD; WMS needs MMDDYYYY
+          const parts = rec.expire_date.split("-");
+          if (parts.length === 3) return parts[1] + parts[2] + parts[0];
+          return rec.expire_date.replace(/-/g, "");
+        })(),
         itemCondition: "GOOD",
         lotNo:         rec.lot ?? "",
         productSku:    rec.sku,
@@ -952,7 +972,29 @@ export default function CycleCountPage() {
                         </td>
                         <td className="px-4 py-3 text-xs text-slate-500 max-w-[160px] truncate">{r.status === "EMPTY" ? "—" : (r.product_name ?? "—")}</td>
                         <td className="px-4 py-3 font-mono text-xs text-slate-500 whitespace-nowrap">{r.lot ?? "—"}</td>
-                        <td className="px-4 py-3 font-mono text-xs text-slate-500 whitespace-nowrap">{r.expire_date ?? "—"}</td>
+                        <td className="px-4 py-3 font-mono text-xs text-slate-500 whitespace-nowrap">
+                          {editingExpireId === r.id ? (
+                            <input
+                              type="date"
+                              autoFocus
+                              value={editingExpireVal}
+                              onChange={(e) => setEditingExpireVal(e.target.value)}
+                              onBlur={() => saveExpireDate(r.id, editingExpireVal)}
+                              onKeyDown={(e) => {
+                                if (e.key === "Enter") saveExpireDate(r.id, editingExpireVal);
+                                if (e.key === "Escape") setEditingExpireId(null);
+                              }}
+                              className="border border-blue-400 rounded px-1 py-0.5 text-xs font-mono w-32"
+                            />
+                          ) : (
+                            <span
+                              className="cursor-pointer hover:underline hover:text-blue-600"
+                              onClick={() => { setEditingExpireId(r.id); setEditingExpireVal(r.expire_date ?? ""); }}
+                            >
+                              {r.expire_date ?? <span className="text-slate-300">—</span>}
+                            </span>
+                          )}
+                        </td>
                         <td className="px-4 py-3 text-center font-semibold text-slate-700">
                           {loadingWmsAvail && !wmsAvailMap.has(`${r.location}||${r.sku}`)
                             ? <span className="text-slate-300 text-xs">…</span>

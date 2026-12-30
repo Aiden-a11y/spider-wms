@@ -65,7 +65,13 @@ export async function PATCH(req: NextRequest) {
   const id = new URL(req.url).searchParams.get("id");
   if (!id) return NextResponse.json({ error: "Missing id" }, { status: 400 });
 
-  const body = (await req.json()) as { adjusted_by?: string; action?: string };
+  const body = (await req.json()) as { adjusted_by?: string; action?: string; expire_date?: string | null };
+
+  if ("expire_date" in body) {
+    const { error } = await client.from("cycle_count").update({ expire_date: body.expire_date ?? null }).eq("id", id);
+    if (error) return NextResponse.json({ error: error.message }, { status: 500 });
+    return NextResponse.json({ ok: true });
+  }
 
   const update =
     body.action === "keep"
