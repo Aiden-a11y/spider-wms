@@ -460,19 +460,17 @@ export default function CycleCountPage() {
       // Step 2: inventory/adjust with user-specified qty and customer
       const finalQty = adjustQty !== undefined ? adjustQty : rec.difference;
       const finalCust = overrideCustCode ?? rec.customer_code ?? "";
-      const locationCodeClean = rec.location.replace(/-/g, "");
       const adjustPayload: Record<string, unknown> = {
         customerCode:  finalCust,
         warehouseCode: rec.warehouse_code,
-        locationCode:  locationCodeClean,
         adjustQty:     finalQty,
         adjustType:    "N",
-        expireDate:    rec.expire_date ? rec.expire_date.replace(/-/g, "") : undefined,
+        expireDate:    rec.expire_date ? rec.expire_date.replace(/-/g, "") : "",
         itemCondition: "GOOD",
-        lotNo:         rec.lot || undefined,
+        lotNo:         rec.lot ?? "",
         productSku:    rec.sku,
         remark:        `Cycle count adjustment by ${user.userId ?? "manager"}`,
-        serialNo:      undefined,
+        serialNo:      "",
       };
       if (warehouseCd) adjustPayload.warehouseCd = warehouseCd;
       Object.keys(adjustPayload).forEach((k) => adjustPayload[k] === undefined && delete adjustPayload[k]);
